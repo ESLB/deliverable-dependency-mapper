@@ -1,20 +1,25 @@
 {
   "version": 1,
   "revision": 0,
+  "personas": [
+    { "id": "ana", "nombre": "Ana" },
+    { "id": "luis", "nombre": "Luis" },
+    { "id": "marta", "nombre": "Marta" }
+  ],
   "entregables": [
     { "id": "web", "padre": null, "nombre": "Renovación del sitio web", "criticidad": "alta", "urgencia": "media", "dias": 30, "desgloseIncompleto": true, "nota": "Datos inventados para probar la herramienta." },
-    { "id": "web-contenido", "padre": "web", "nombre": "Contenido", "urgencia": "media" },
-    { "id": "web-textos", "padre": "web-contenido", "nombre": "Reescribir los textos de las páginas principales", "urgencia": "media", "dias": 6 },
-    { "id": "web-fotos", "padre": "web-contenido", "nombre": "Sesión de fotos del equipo", "urgencia": "baja", "dias": 2, "hecho": true },
+    { "id": "web-contenido", "padre": "web", "nombre": "Contenido", "urgencia": "media", "asignados": ["marta"] },
+    { "id": "web-textos", "padre": "web-contenido", "nombre": "Reescribir los textos de las páginas principales", "urgencia": "media", "dias": 6, "asignados": ["marta"] },
+    { "id": "web-fotos", "padre": "web-contenido", "nombre": "Sesión de fotos del equipo", "urgencia": "baja", "dias": 2, "hecho": true, "asignados": ["luis"] },
     { "id": "web-diseno", "padre": "web", "nombre": "Diseño", "urgencia": "alta" },
-    { "id": "web-maqueta", "padre": "web-diseno", "nombre": "Maqueta de la portada", "urgencia": "alta", "dias": 4 },
-    { "id": "web-estilos", "padre": "web-diseno", "nombre": "Guía de estilos", "urgencia": "media", "dependeDe": ["web-maqueta"] },
+    { "id": "web-maqueta", "padre": "web-diseno", "nombre": "Maqueta de la portada", "urgencia": "alta", "dias": 4, "asignados": ["ana"] },
+    { "id": "web-estilos", "padre": "web-diseno", "nombre": "Guía de estilos", "urgencia": "media", "dependeDe": ["web-maqueta"], "asignados": ["ana", "luis"] },
     { "id": "web-publicacion", "padre": "web", "nombre": "Publicación", "urgencia": "baja", "dias": 3, "dependeDe": ["web-contenido", "web-diseno"], "nota": "Incluye la redirección de las direcciones antiguas." },
 
     { "id": "mudanza", "padre": null, "nombre": "Mudanza de oficina", "criticidad": "media", "urgencia": "baja", "dias": 15 },
-    { "id": "mudanza-inventario", "padre": "mudanza", "nombre": "Inventario de equipos", "urgencia": "baja", "dias": 2 },
+    { "id": "mudanza-inventario", "padre": "mudanza", "nombre": "Inventario de equipos", "urgencia": "baja", "dias": 2, "asignados": ["luis"] },
     { "id": "mudanza-red", "padre": "mudanza", "nombre": "Red e internet en el local nuevo", "criticidad": "alta", "urgencia": "media", "nota": "Sin red no trabaja nadie: por eso sube a Alta." },
-    { "id": "mudanza-red-proveedor", "padre": "mudanza-red", "nombre": "Contratar al proveedor", "urgencia": "media", "dias": 1 },
+    { "id": "mudanza-red-proveedor", "padre": "mudanza-red", "nombre": "Contratar al proveedor", "urgencia": "media", "dias": 1, "asignados": ["ana"] },
     { "id": "mudanza-red-cableado", "padre": "mudanza-red", "nombre": "Cableado y puntos de acceso", "urgencia": "baja", "dependeDe": ["mudanza-red-proveedor"] },
     { "id": "mudanza-traslado", "padre": "mudanza", "nombre": "Traslado de muebles", "urgencia": "baja", "dias": 3, "dependeDe": ["mudanza-inventario"] },
 

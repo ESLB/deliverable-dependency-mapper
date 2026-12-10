@@ -2,10 +2,11 @@
 // como flechas. Es de solo lectura; para editar se salta a Gestión.
 
 import { ancestros, descendientes } from '/lib/arbol.js';
+import { hayFiltro } from '/lib/filtros.js';
 import { DEFINICION_CRITICIDAD, DEFINICION_URGENCIA, ETIQUETAS } from '/lib/reglas.js';
 import { formatoDias, textoSuma } from '/lib/sumas.js';
 import { h, pintarEn, s } from './dom.js';
-import { chipDeUrgencia, clasesDeCriticidad, nombreDe, origenDeCriticidad, pastillaDeCriticidad, rutaDe, sumaCorta } from './piezas.js';
+import { caminoQueMostrar, chipDeUrgencia, clasesDeCriticidad, inicialesDePersonas, nombreDe, origenDeCriticidad, pastillaDeCriticidad, rutaDe, sumaCorta, textoDeCadena, textoDePersonas, textoDeTodo } from './piezas.js';
 
 // Medidas del dibujo, en píxeles a escala 1. Las de la tarjeta deben coincidir con `.nodo` en estilos.css.
 const ANCHO = 264;
@@ -218,6 +219,7 @@ export function crearMapa(seccion, { acciones }) {
         { class: 'nodo-pie' },
         h('span', { class: 'nodo-suma', title: info.esHoja ? pie : textoSuma(info.suma) }, pie),
         !info.esHoja && !info.hecho && e.desgloseIncompleto && h('span', { class: 'marca incompleto' }, 'incompleto'),
+        inicialesDePersonas(info.personas, estado.nombresDePersonas),
       ),
       !info.esHoja &&
         h(
@@ -225,7 +227,7 @@ export function crearMapa(seccion, { acciones }) {
           {
             type: 'button',
             class: 'nodo-alternar',
-            disabled: estado.ui.filtro !== 'todos',
+            disabled: hayFiltro(estado.ui),
             title: colapsado ? 'Expandir' : 'Contraer',
             'aria-label': colapsado ? 'Expandir' : 'Contraer',
             'aria-expanded': String(!colapsado),
@@ -245,8 +247,8 @@ export function crearMapa(seccion, { acciones }) {
     const { estado } = contexto;
     const { indice, porId } = estado.derivados;
     const { visibles } = estado.filtrado;
-    // Con un filtro puesto se muestra todo lo que coincide, sin plegar.
-    const filtroActivo = estado.ui.filtro !== 'todos';
+    // Con un filtro o una búsqueda se muestra todo lo que coincide, sin plegar.
+    const filtroActivo = hayFiltro(estado.ui);
     const colapsado = (id) => !filtroActivo && estado.ui.colapsadosMapa.has(id);
     const hijosVisibles = (id) => indice.hijos.get(id).filter((hijo) => visibles.has(hijo));
 
@@ -275,7 +277,7 @@ export function crearMapa(seccion, { acciones }) {
 
     if (posicion.size === 0) {
       tamano = { ancho: 0, alto: 0 };
-      pintarEn(lienzo, h('p', { class: 'vacio' }, indice.porId.size === 0 ? 'Todavía no hay entregables. Créalos en Gestión.' : 'Ningún entregable coincide con el filtro.'));
+      pintarEn(lienzo, h('p', { class: 'vacio' }, indice.porId.size === 0 ? 'Todavía no hay entregables. Créalos en Gestión.' : 'Ningún entregable coincide con el filtro o la búsqueda.'));
       pintarFicha(contexto);
       return;
     }
@@ -363,6 +365,7 @@ export function crearMapa(seccion, { acciones }) {
     const heredadaDe = origen === 'heredada' ? ` de «${nombreDe(indice.porId.get(origenDeCriticidad(indice, id, valor)))}»` : '';
     const esperaA = [...info.bloqueadoPor, ...info.bloqueoHeredado];
     const dependientes = estado.doc.entregables.filter((otro) => otro.dependeDe.includes(id)).map((otro) => otro.id);
+    const camino = caminoQueMostrar(estado.derivados, id);
 
     pintarEn(
       ficha,
@@ -385,8 +388,10 @@ export function crearMapa(seccion, { acciones }) {
               dato('Suma', textoSuma(info.suma), info.suma.hechos > 0 && ` · ${formatoDias(info.suma.hechos)} hechos`),
               e.desgloseIncompleto && dato('Desglose', 'Incompleto: faltan hojas por identificar'),
             ],
+        info.personas.propias.length + info.personas.deAbajo.length > 0 && dato('Personas', textoDePersonas(info.personas, estado.nombresDePersonas)),
         e.dependeDe.length > 0 && dato('Depende de', nombres(e.dependeDe)),
         dependientes.length > 0 && dato('Bloquea a', nombres(dependientes)),
+        camino && dato('Para terminarlo', `Todo lo necesario: ${textoDeTodo(camino.todo)}.`, h('br'), `Cadena más larga: ${textoDeCadena(camino.cadena)}: ${camino.cadena.pasos.map((paso) => nombreDe(indice.porId.get(paso))).join(' → ')}.`),
         e.nota.trim() && dato('Nota', h('span', { class: 'ficha-nota' }, e.nota.trim())),
       ),
       h('button', { type: 'button', class: 'primario', onclick: () => acciones.irAGestion(id) }, 'Editar en Gestión'),

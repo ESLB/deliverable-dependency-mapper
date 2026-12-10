@@ -19,11 +19,15 @@
       <button type="button" data-filtro="todos">Todos</button>
       <button type="button" data-filtro="alta">Criticidad Alta</button>
       <button type="button" data-filtro="por-definir">Por definir</button>
+      <button type="button" data-filtro="para-empezar" title="Hojas pendientes que no esperan a nada, de más a menos urgentes">Para empezar</button>
     </div>
+    <input type="search" id="buscar" class="buscar" placeholder="Buscar por nombre…" aria-label="Buscar por nombre" autocomplete="off" spellcheck="false">
+    <select id="filtro-persona" class="filtro-persona" aria-label="Filtrar por persona" title="Ver solo lo asignado a una persona" hidden></select>
     <label class="conmutador"><input type="checkbox" id="ocultar-hechos"> Ocultar hechos</label>
     <span class="espacio"></span>
     <span id="estado-guardado" class="estado-guardado" role="status"></span>
-    <button type="button" id="exportar">Exportar Markdown</button>
+    <button type="button" id="abrir-personas" title="Agregar, renombrar o eliminar personas">Personas</button>
+    <button type="button" id="exportar" title="Descargar todo el árbol en Markdown">Exportar</button>
     <button type="button" id="crear-raiz" class="primario">+ Raíz</button>
   </header>
 
@@ -50,6 +54,10 @@
         <button type="submit" value="aceptar" id="dialogo-aceptar" class="peligro"></button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="dialogo-personas" class="dialogo dialogo-personas" aria-label="Personas">
+    <div id="personas-cuerpo"></div>
   </dialog>
 </body>
 </html>

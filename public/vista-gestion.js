@@ -1,10 +1,12 @@
 // Vista Gestión: tabla-árbol editable y panel de detalle del entregable seleccionado.
 
 import { candidatosADependencia, candidatosAPadre } from '/lib/arbol.js';
+import { hayFiltro, ordenarParaEmpezar } from '/lib/filtros.js';
+import { ordenarPersonas } from '/lib/personas.js';
 import { DEFINICION_CRITICIDAD, DEFINICION_URGENCIA, ETIQUETAS, NIVELES, pesoNivel } from '/lib/reglas.js';
 import { formatoDias, textoSuma } from '/lib/sumas.js';
 import { h, pintarEn } from './dom.js';
-import { clasesDeCriticidad, nombreDe, origenDeCriticidad, rutaDe, tituloDeCriticidad } from './piezas.js';
+import { caminoQueMostrar, chipsDePersonas, clasesDeCriticidad, nombreDe, origenDeCriticidad, rutaDe, textoDeCadena, textoDeTodo, tituloDeCriticidad } from './piezas.js';
 
 const DE_MAYOR_A_MENOR = [...NIVELES].reverse();
 
@@ -150,7 +152,8 @@ function botonDeFila(texto, titulo, alPulsar, deshabilitado = false) {
   );
 }
 
-function fila(id, contexto, filtroActivo) {
+/** `enLista`: la fila va suelta en una lista ordenada, sin sangría ni plegado, con su ruta al lado del nombre. */
+function fila(id, contexto, { filtroActivo, enLista = false }) {
   const { estado, acciones } = contexto;
   const { indice, porId } = estado.derivados;
   const e = indice.porId.get(id);
@@ -159,6 +162,24 @@ function fila(id, contexto, filtroActivo) {
   const colapsado = !filtroActivo && estado.ui.colapsadosGestion.has(id);
   const hermanos = indice.hijos.get(e.padre);
   const bloqueos = [...info.bloqueadoPor, ...info.bloqueoHeredado].map((d) => nombreDe(indice.porId.get(d)));
+  const ruta = enLista ? rutaDe(indice, id).join(' › ') : '';
+  const alternador = info.esHoja
+    ? h('span', { class: 'alternar' })
+    : h(
+        'button',
+        {
+          type: 'button',
+          class: 'alternar',
+          'aria-expanded': String(!colapsado),
+          'aria-label': colapsado ? 'Expandir' : 'Contraer',
+          disabled: filtroActivo,
+          onclick: (evento) => {
+            evento.stopPropagation();
+            acciones.alternar('colapsadosGestion', id);
+          },
+        },
+        colapsado ? '▸' : '▾',
+      );
 
   return h(
     'tr',
@@ -166,7 +187,7 @@ function fila(id, contexto, filtroActivo) {
       class: [
         'fila',
         info.esHoja ? 'hoja' : 'rama',
-        info.profundidad === 0 && 'raiz',
+        info.profundidad === 0 && !enLista && 'raiz',
         info.hecho && 'hecho',
         !estado.filtrado.coincidencias.has(id) && 'contexto',
         estado.seleccion === id && 'seleccionada',
@@ -180,32 +201,18 @@ function fila(id, contexto, filtroActivo) {
       { class: 'c-nombre' },
       h(
         'div',
-        { class: 'celda-nombre', style: { '--nivel': String(info.profundidad) } },
-        info.esHoja
-          ? h('span', { class: 'alternar' })
-          : h(
-              'button',
-              {
-                type: 'button',
-                class: 'alternar',
-                'aria-expanded': String(!colapsado),
-                'aria-label': colapsado ? 'Expandir' : 'Contraer',
-                disabled: filtroActivo,
-                onclick: (evento) => {
-                  evento.stopPropagation();
-                  acciones.alternar('colapsadosGestion', id);
-                },
-              },
-              colapsado ? '▸' : '▾',
-            ),
+        { class: 'celda-nombre', style: { '--nivel': enLista ? '0' : String(info.profundidad) } },
+        !enLista && alternador,
         c.hecho(),
         c.nombre(),
+        ruta && h('span', { class: 'ruta-en-lista', title: ruta }, ruta),
         info.bloqueado && h('span', { class: 'marca bloqueado', title: `Espera a: ${bloqueos.join(', ')}` }, 'bloqueado'),
         e.nota.trim() && h('span', { class: 'marca con-nota', title: `Nota: ${e.nota.trim()}`, 'aria-label': 'Tiene nota' }, '✎'),
       ),
     ),
     h('td', { class: 'c-criticidad' }, c.criticidad()),
     h('td', { class: 'c-urgencia' }, c.urgencia()),
+    h('td', { class: 'c-personas' }, chipsDePersonas(info.personas, estado.nombresDePersonas)),
     h('td', { class: 'c-dias' }, c.dias()),
     h('td', { class: 'c-suma' }, info.esHoja ? null : c.suma()),
     h('td', { class: 'c-incompleto' }, info.esHoja ? null : c.incompleto('incompleto')),
@@ -213,8 +220,9 @@ function fila(id, contexto, filtroActivo) {
       'td',
       { class: 'c-acciones' },
       botonDeFila('+ hijo', 'Crear un hijo', () => acciones.crearHijo(id)),
-      botonDeFila('↑', 'Subir entre sus hermanos', () => acciones.mover(id, -1), hermanos[0] === id),
-      botonDeFila('↓', 'Bajar entre sus hermanos', () => acciones.mover(id, 1), hermanos.at(-1) === id),
+      // En la lista el orden lo pone la regla, no la posición entre hermanos.
+      !enLista && botonDeFila('↑', 'Subir entre sus hermanos', () => acciones.mover(id, -1), hermanos[0] === id),
+      !enLista && botonDeFila('↓', 'Bajar entre sus hermanos', () => acciones.mover(id, 1), hermanos.at(-1) === id),
       botonDeFila('✕', 'Eliminar', () => acciones.eliminar(id)),
     ),
   );
@@ -223,36 +231,44 @@ function fila(id, contexto, filtroActivo) {
 function pintarTabla(tabla, contexto) {
   const { estado } = contexto;
   const { indice } = estado.derivados;
-  const { visibles } = estado.filtrado;
-  // Con un filtro puesto se muestra todo lo que coincide, sin plegar.
-  const filtroActivo = estado.ui.filtro !== 'todos';
+  const { visibles, coincidencias } = estado.filtrado;
+  // Con un filtro o una búsqueda se muestra todo lo que coincide, sin plegar.
+  const filtroActivo = hayFiltro(estado.ui);
+  // "Para empezar" no es un árbol: es una lista de hojas en el orden en que conviene tomarlas.
+  const enLista = estado.ui.filtro === 'para-empezar';
 
   const filas = [];
-  const recorrer = (id) => {
-    if (!visibles.has(id)) return;
-    filas.push(fila(id, contexto, filtroActivo));
-    if (filtroActivo || !estado.ui.colapsadosGestion.has(id)) indice.hijos.get(id).forEach(recorrer);
-  };
-  indice.hijos.get(null).forEach(recorrer);
+  if (enLista) {
+    for (const id of ordenarParaEmpezar(estado.derivados, coincidencias)) filas.push(fila(id, contexto, { filtroActivo, enLista }));
+  } else {
+    const recorrer = (id) => {
+      if (!visibles.has(id)) return;
+      filas.push(fila(id, contexto, { filtroActivo }));
+      if (filtroActivo || !estado.ui.colapsadosGestion.has(id)) indice.hijos.get(id).forEach(recorrer);
+    };
+    indice.hijos.get(null).forEach(recorrer);
+  }
 
   if (filas.length === 0) {
-    const vacio = indice.porId.size === 0;
-    pintarEn(
-      tabla,
-      h(
-        'p',
-        { class: 'vacio' },
-        vacio ? 'Todavía no hay entregables. Crea el primero con «+ Raíz».' : 'Ningún entregable coincide con el filtro.',
-      ),
-    );
+    let mensaje = 'Ningún entregable coincide con el filtro o la búsqueda.';
+    if (indice.porId.size === 0) mensaje = 'Todavía no hay entregables. Crea el primero con «+ Raíz».';
+    else if (enLista && estado.ui.busqueda.trim() === '') mensaje = 'No hay nada para empezar: lo pendiente está bloqueado o ya está todo hecho.';
+    pintarEn(tabla, h('p', { class: 'vacio' }, mensaje));
     return;
   }
 
   pintarEn(
     tabla,
+    enLista &&
+      h(
+        'p',
+        { class: 'nota-de-lista' },
+        'Hojas pendientes que no esperan a nada. Van de más a menos urgentes y, a igual urgencia, de más a menos críticas.',
+      ),
     h(
       'table',
-      { class: 'tabla' },
+      // En la lista todo son hojas: las columnas de las ramas (suma y desglose) se esconden y el nombre gana ese sitio.
+      { class: ['tabla', enLista && 'en-lista'] },
       h(
         'thead',
         h(
@@ -260,6 +276,7 @@ function pintarTabla(tabla, contexto) {
           h('th', { class: 'c-nombre' }, 'Entregable'),
           h('th', { class: 'c-criticidad' }, 'Criticidad'),
           h('th', { class: 'c-urgencia' }, 'Urgencia'),
+          h('th', { class: 'c-personas', title: 'Con borde continuo, las asignadas al entregable. Con borde discontinuo, las que solo están en lo que cuelga de él.' }, 'Personas'),
           h('th', { class: 'c-dias', title: 'En una hoja, el estimado. En un padre, un objetivo que no se suma.' }, 'Días'),
           h('th', { class: 'c-suma' }, 'Suma de lo que cuelga'),
           h('th', { class: 'c-incompleto', title: 'Marca las ramas a las que todavía les faltan hojas por identificar.' }, 'Desglose'),
@@ -282,6 +299,93 @@ function textoDeOrigen(indice, e, info) {
   const de = nombreDe(indice.porId.get(origenDeCriticidad(indice, e.id, valor)));
   const cede = e.criticidad ? `La propia (${ETIQUETAS[e.criticidad]}) es más baja, así que manda la heredada de «${de}».` : `Heredada de «${de}».`;
   return `${cede} ${DEFINICION_CRITICIDAD[valor]}`;
+}
+
+/** Las personas asignadas al entregable, con lo necesario para asignar y quitar. */
+function campoDePersonas(id, { estado, acciones }) {
+  const { propias, deAbajo } = estado.derivados.porId.get(id).personas;
+  const nombre = (persona) => estado.nombresDePersonas.get(persona) ?? persona;
+  const disponibles = ordenarPersonas(estado.doc.personas).filter((p) => !propias.includes(p.id));
+
+  let ayuda = 'Quién se encarga. Una rama no pasa sus personas a lo que cuelga de ella.';
+  if (deAbajo.length > 0) ayuda = `En lo que cuelga de él ${deAbajo.length === 1 ? 'también está' : 'también están'}: ${deAbajo.map(nombre).join(', ')}.`;
+  else if (estado.doc.personas.length === 0) ayuda = 'Todavía no hay personas: créalas con «Gestionar personas».';
+
+  return campo(
+    'Personas',
+    [
+      propias.length > 0 &&
+        h(
+          'ul',
+          { class: 'dependencias' },
+          propias.map((persona) =>
+            h(
+              'li',
+              h('span', { class: 'dependencia-nombre' }, nombre(persona)),
+              h('button', {
+                type: 'button',
+                class: 'boton-fila',
+                title: 'Quitar a esta persona',
+                'aria-label': `Quitar a ${nombre(persona)}`,
+                onclick: () => acciones.desasignar(id, persona),
+              }, '✕'),
+            ),
+          ),
+        ),
+      h(
+        'select',
+        {
+          class: 'selector',
+          'aria-label': 'Asignar persona',
+          dataset: { foco: `detalle:${id}:persona` },
+          disabled: disponibles.length === 0,
+          onchange: (evento) => {
+            const elegida = evento.target.value;
+            evento.target.value = '';
+            if (elegida) acciones.asignar(id, elegida);
+          },
+        },
+        h('option', { value: '' }, 'Asignar persona…'),
+        disponibles.map((p) => h('option', { value: p.id }, p.nombre)),
+      ),
+      h('button', { type: 'button', class: 'enlace gestionar-personas', onclick: acciones.abrirPersonas }, 'Gestionar personas'),
+    ],
+    ayuda,
+  );
+}
+
+/** Lo que falta para terminar el entregable contando sus dependencias; null si no añade nada a lo que ya se ve. */
+function campoDeCamino(id, { estado, acciones }) {
+  const { indice } = estado.derivados;
+  const camino = caminoQueMostrar(estado.derivados, id);
+  if (!camino) return null;
+  const { todo, cadena } = camino;
+  const dias = (paso) => (indice.porId.get(paso).dias === null ? 'sin estimar' : formatoDias(indice.porId.get(paso).dias));
+
+  return campo(
+    'Para terminarlo',
+    [
+      h('p', { class: 'camino-linea' }, 'Todo lo necesario: ', h('strong', textoDeTodo(todo))),
+      todo.ajenas > 0 &&
+        h('p', { class: 'ayuda' }, `Incluye ${todo.ajenas === 1 ? '1 hoja' : `${todo.ajenas} hojas`} de fuera que tienen que estar hechas antes.`),
+      h('p', { class: 'camino-linea' }, 'Cadena más larga: ', h('strong', textoDeCadena(cadena))),
+      h(
+        'ol',
+        { class: 'cadena' },
+        cadena.pasos.map((paso) =>
+          h(
+            'li',
+            paso === id
+              ? h('span', { class: 'cadena-nombre' }, nombreDe(indice.porId.get(paso)))
+              : h('button', { type: 'button', class: 'enlace cadena-nombre', title: 'Ir a este entregable', onclick: () => acciones.irAGestion(paso) }, nombreDe(indice.porId.get(paso))),
+            ' ',
+            h('span', { class: 'cadena-dias' }, dias(paso)),
+          ),
+        ),
+      ),
+    ],
+    'La cadena es lo mínimo que falta aunque todo lo demás se haga en paralelo: cada hoja espera a la anterior.',
+  );
 }
 
 function pintarDetalle(detalle, contexto) {
@@ -315,15 +419,19 @@ function pintarDetalle(detalle, contexto) {
       info.esHoja ? 'Días de esfuerzo. Sin estimado, la hoja cuenta como no definida y no suma.' : 'Aproximado u objetivo deseable. No entra en la suma.',
     ),
     !info.esHoja && campo('Suma de lo que cuelga', h('div', { class: 'celda-suma' }, c.suma(), c.incompleto())),
+    campoDePersonas(id, contexto),
     campo(
       'Nota',
+      // El texto va como `value` y no como contenido: una vez que se ha escrito en el
+      // campo, el navegador deja de mostrar el contenido y la nota de otro entregable no aparecería.
       h('textarea', {
         class: 'nota',
         rows: '4',
+        value: e.nota,
         dataset: { foco: `detalle:${id}:nota` },
         oninput: (evento) => acciones.actualizar(id, { nota: evento.target.value }, { silencioso: true }),
         onchange: acciones.repintar,
-      }, e.nota),
+      }),
     ),
     campo(
       'Depende de',
@@ -365,6 +473,7 @@ function pintarDetalle(detalle, contexto) {
     ),
     dependientes.length > 0 &&
       campo('Bloquea a', h('ul', { class: 'dependencias' }, dependientes.map((otro) => h('li', h('span', { class: 'dependencia-nombre', title: conRuta(otro.id) }, nombreDe(otro)))))),
+    campoDeCamino(id, contexto),
     campo(
       'Padre',
       h(

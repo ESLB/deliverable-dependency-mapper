@@ -34,12 +34,21 @@ la IP de la máquina virtual de WSL.
 
 - **Gestión**: tabla-árbol editable. Crear raíz e hijos, renombrar, mover entre
   hermanos, cambiar de padre, eliminar, y el detalle del entregable seleccionado
-  (nota, dependencias, padre).
+  (personas, nota, dependencias, lo que falta para terminarlo, padre).
 - **Mapa**: el mismo árbol dibujado, con las dependencias como flechas. Es de
   solo lectura; un doble clic lleva al entregable en Gestión.
 
-Las dos comparten el resumen general, los filtros (todos, criticidad Alta, por
-definir) y la exportación a Markdown.
+Las dos comparten el resumen general, la exportación a Markdown y lo que
+decide qué se ve, que se suma entre sí:
+
+- **Filtros**: todos, criticidad Alta, por definir y para empezar. «Para
+  empezar» deja las hojas pendientes que no esperan a nada; en Gestión las
+  muestra como una lista, de más a menos urgentes.
+- **Búsqueda** por nombre, sin distinguir mayúsculas ni tildes.
+- **Persona**: solo lo asignado a una persona.
+
+El botón **Personas** abre la lista de personas: agregarlas, cambiarles el
+nombre, eliminarlas y ver cuánto tiene asignado cada una.
 
 ## Modelo de datos
 
@@ -49,6 +58,7 @@ Un documento con una lista plana; el árbol sale del campo `padre`.
 {
   "version": 1,
   "revision": 12,
+  "personas": [{ "id": "ana", "nombre": "Ana" }],
   "entregables": [
     {
       "id": "web",
@@ -60,7 +70,8 @@ Un documento con una lista plana; el árbol sale del campo `padre`.
       "desgloseIncompleto": true,
       "hecho": false,
       "nota": "",
-      "dependeDe": []
+      "dependeDe": [],
+      "asignados": ["ana"]
     }
   ]
 }
@@ -78,13 +89,18 @@ Un documento con una lista plana; el árbol sale del campo `padre`.
 | `hecho` | booleano | Marcado como hecho. En una rama cubre todo lo que cuelga de ella. |
 | `nota` | texto | |
 | `dependeDe` | lista de ids | Lo que tiene que estar hecho antes. |
+| `asignados` | lista de ids de personas | Quién se encarga. Vale en hojas y en ramas. |
+
+Cada persona de `personas` tiene un `id` único y un `nombre`. Los entregables
+la nombran por su id: por eso cambiarle el nombre lo cambia en todas partes.
 
 El orden entre hermanos es el orden en la lista. `revision` sube en cada
 guardado y sirve para no pisar cambios hechos desde otra pestaña. Al escribir el
-archivo a mano se pueden omitir los campos opcionales; solo `id` es obligatorio.
+archivo a mano se pueden omitir los campos opcionales, también la lista de
+personas; en un entregable solo `id` es obligatorio.
 
-Nada de lo calculado se guarda: criticidad efectiva, sumas y bloqueos se derivan
-al cargar.
+Nada de lo calculado se guarda: criticidad efectiva, sumas, bloqueos, personas
+involucradas y caminos se derivan al cargar.
 
 Si el archivo no es JSON válido o no cumple el modelo, la página avisa, no deja
 editar y el archivo no se toca.
@@ -98,7 +114,11 @@ editar y el archivo no se toca.
 | Cuándo un entregable cuenta como hecho | `lib/reglas.js`, función `motivoHecho` |
 | Qué entra en la suma de una rama y en el resumen; cuándo algo está bloqueado | `lib/sumas.js`, función `derivar` |
 | Qué dependencias son válidas; validación del archivo | `lib/arbol.js` |
-| Qué muestra cada filtro | `lib/filtros.js` |
+| Qué muestra cada filtro y cómo busca la búsqueda | `lib/filtros.js` |
+| Orden de la lista «Para empezar» | `lib/filtros.js`, función `ordenarParaEmpezar` |
+| Qué hace falta para terminar un entregable y cuál es su cadena más larga | `lib/camino.js`, función `caminoHasta` |
+| Nombres de persona válidos; qué pasa al renombrar o eliminar; qué cuenta como carga de una persona | `lib/personas.js` |
+| Qué personas muestra cada entregable | `lib/sumas.js`, función `derivar` |
 | Formato de la exportación | `lib/markdown.js` |
 
 Las reglas en vigor:
@@ -112,6 +132,22 @@ Las reglas en vigor:
 - Una dependencia bloquea mientras no esté hecha, y el bloqueo de una rama
   alcanza a lo que cuelga de ella. No se admiten dependencias con un ancestro o
   un descendiente, ni bloqueos circulares.
+- «Para empezar» ordena por urgencia, luego por criticidad efectiva y luego por
+  el orden del árbol. La urgencia no se hereda: una hoja sin urgencia va después
+  de las que tienen alguna.
+- Para terminar un entregable hacen falta sus hojas pendientes y todo lo que
+  ellas y sus ancestros esperan. El detalle muestra dos cifras: **todo lo
+  necesario**, la suma de ese esfuerzo contando cada hoja una vez, y la **cadena
+  más larga**, la secuencia de hojas en la que cada una espera a la anterior,
+  que es lo mínimo que falta aunque lo demás se haga en paralelo. Las hojas sin
+  estimar cuentan 0 días, así que las dos cifras son un mínimo.
+- Las personas no se heredan hacia abajo: estar asignado a una rama no asigna
+  sus hojas. Hacia arriba sí se reúnen: cada rama muestra a sus personas y,
+  aparte, a las que solo están en lo que cuelga de ella.
+- La carga de una persona son sus hojas pendientes. Una hoja con varias
+  personas cuenta entera para cada una, y estar en una rama no suma días.
+- Eliminar a una persona la quita de todos los entregables. Dos personas no
+  pueden llamarse igual, sin distinguir mayúsculas ni tildes.
 
 ## Estructura
 
@@ -119,7 +155,7 @@ Las reglas en vigor:
 server.js      punto de entrada
 servidor/      HTTP y archivo de datos (app.js, almacen.js)
 lib/           lógica pura, compartida por el servidor, las pruebas y la página
-public/        la página: app.js (estado y guardado), vista-gestion.js, vista-mapa.js
+public/        la página: app.js (estado y guardado), vista-gestion.js, vista-mapa.js, vista-personas.js
 test/          pruebas con el runner de Node
 ejemplo/       datos inventados para probar
 datos/         tus datos (ignorada por git)

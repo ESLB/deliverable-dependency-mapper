@@ -103,9 +103,22 @@ button.peligro:hover:not(:disabled) { background: var(--alta); color: #fff; }
 .segmento button + button { border-left: 1px solid var(--linea-fuerte); }
 .segmento button[aria-pressed="true"] { background: var(--tinta); color: var(--superficie); font-weight: 600; }
 
+.buscar {
+  width: 170px;
+  padding: 5px 9px;
+  border: 1px solid var(--linea-fuerte);
+  border-radius: 6px;
+  background: var(--superficie);
+}
+.buscar:not(:placeholder-shown) { border-color: var(--acento); background: var(--acento-suave); }
+
+.filtro-persona { max-width: 190px; padding: 5px 8px; border: 1px solid var(--linea-fuerte); border-radius: 6px; background: var(--superficie); cursor: pointer; text-overflow: ellipsis; }
+.filtro-persona.activo { border-color: var(--acento); background: var(--acento-suave); font-weight: 600; }
+
 .conmutador { display: inline-flex; align-items: center; gap: 5px; color: var(--tinta-2); cursor: pointer; }
 
-.estado-guardado { color: var(--tinta-2); font-size: 13px; }
+/* Ancho fijo: que el texto cambie al guardar no debe mover ni partir la barra. */
+.estado-guardado { flex: none; width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; color: var(--tinta-2); font-size: 13px; }
 .estado-guardado[data-situacion="guardado"]::before { content: "✓ "; color: var(--hecho); }
 .estado-guardado[data-situacion="error"],
 .estado-guardado[data-situacion="detenido"] { color: var(--alta); font-weight: 600; }
@@ -182,6 +195,38 @@ button.peligro:hover:not(:disabled) { background: var(--alta); color: #fff; }
 }
 .marca.bloqueado, .marca.incompleto { color: var(--aviso); background: var(--aviso-suave); font-weight: 600; }
 
+/* Personas: borde continuo si está asignada al entregable; discontinuo si solo está en lo que cuelga de él. */
+.personas-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 4px; min-width: 0; }
+.persona {
+  flex: none;
+  padding: 0 7px;
+  border: 1px solid var(--linea-fuerte);
+  border-radius: 999px;
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--tinta);
+  background: var(--superficie-2);
+}
+.persona.de-abajo { border-style: dashed; background: transparent; color: var(--tinta-2); }
+/* En las tarjetas del mapa, lo mismo en poco espacio: un círculo con las iniciales. */
+.personas-iniciales { flex: none; display: flex; gap: 3px; margin-left: auto; }
+.inicial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 3px;
+  border: 1px solid var(--linea-fuerte);
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 650;
+  color: var(--tinta);
+  background: var(--superficie-2);
+}
+.inicial.de-abajo { border-style: dashed; background: transparent; color: var(--tinta-2); font-weight: 500; }
+.inicial.resto { border-color: transparent; background: transparent; color: var(--tinta-2); font-weight: 500; }
+
 .vacio { margin: 28px; color: var(--tinta-2); text-align: center; }
 
 select.pastilla, select.chip { appearance: none; cursor: pointer; max-width: 100%; text-overflow: ellipsis; }
@@ -203,11 +248,12 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 1
 }
 
 /* Anchos fijos por columna: el nombre se queda con lo que sobra. */
-.tabla { width: 100%; min-width: 940px; border-collapse: collapse; table-layout: fixed; }
+.tabla { width: 100%; min-width: 1080px; border-collapse: collapse; table-layout: fixed; }
 .tabla th.c-criticidad { width: 108px; }
 .tabla th.c-urgencia { width: 78px; }
+.tabla th.c-personas { width: 130px; }
 .tabla th.c-dias { width: 100px; }
-.tabla th.c-suma { width: 24%; }
+.tabla th.c-suma { width: 19%; }
 .tabla th.c-incompleto { width: 106px; }
 .tabla th.c-acciones { width: 140px; }
 .tabla td.c-suma { white-space: normal; }
@@ -238,7 +284,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 1
 .fila.rama .nombre { font-weight: 600; }
 .fila.contexto > td > * { opacity: 0.5; }
 .fila.hecho .nombre { text-decoration: line-through; color: var(--tinta-2); }
-.fila.hecho .c-criticidad, .fila.hecho .c-urgencia, .fila.hecho .c-dias, .fila.hecho .c-suma { opacity: 0.5; }
+.fila.hecho .c-criticidad, .fila.hecho .c-urgencia, .fila.hecho .c-personas, .fila.hecho .c-dias, .fila.hecho .c-suma { opacity: 0.5; }
 
 .celda-nombre { display: flex; align-items: center; gap: 6px; padding-left: calc(var(--nivel) * 22px); overflow: hidden; }
 .celda-nombre .marca { flex: none; }
@@ -259,6 +305,11 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 1
 .dias.objetivo { color: var(--tinta-2); font-style: italic; }
 .dias::placeholder { font-style: italic; font-size: 11.5px; color: var(--tinta-2); opacity: 0.8; }
 .fila.hoja:not(.hecho) .dias:placeholder-shown { border: 1px dashed var(--aviso); }
+
+/* Lista "Para empezar": las hojas van sueltas, con su ruta al lado del nombre. */
+.tabla.en-lista .c-suma, .tabla.en-lista .c-incompleto { display: none; }
+.nota-de-lista { margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--linea); color: var(--tinta-2); font-size: 12.5px; }
+.ruta-en-lista { flex: 0 1 auto; min-width: 0; max-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tinta-2); font-size: 12px; }
 
 .celda-suma { display: flex; align-items: center; gap: 10px; }
 .suma { font-variant-numeric: tabular-nums; }
@@ -302,6 +353,18 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 1
 .dependencia-estado { flex: none; font-size: 11.5px; padding: 0 6px; border-radius: 4px; }
 .dependencia-estado.hecha { color: var(--hecho); }
 .dependencia-estado.pendiente { color: var(--aviso); background: var(--aviso-suave); font-weight: 600; }
+/* Camino hasta terminarlo */
+.camino-linea { margin: 0 0 2px; }
+.camino-linea + .ayuda { margin: 0 0 6px; }
+.cadena { margin: 4px 0 0; padding-left: 22px; }
+.cadena li { padding: 1px 0; }
+.cadena li::marker { color: var(--tinta-2); font-size: 12px; }
+.cadena-nombre { margin-right: 4px; }
+.cadena-dias { color: var(--tinta-2); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+button.enlace { padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--acento); text-align: left; text-decoration: underline; text-underline-offset: 2px; }
+.gestionar-personas { margin-top: 5px; font-size: 12.5px; }
+button.enlace:hover:not(:disabled) { background: transparent; filter: brightness(1.15); }
+
 .detalle-pie { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--linea); }
 
 /* Sin ancho para los dos, el detalle pasa debajo y la tabla ocupa todo. */
@@ -376,6 +439,8 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 1
 .nodo.hoja .nodo-nombre { font-weight: 500; }
 .visto { color: var(--hecho); }
 .nodo-etiquetas, .nodo-pie { display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; }
+.nodo-pie .nodo-suma { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.nodo-pie .marca { flex: none; }
 .nodo-pie { justify-content: space-between; color: var(--tinta-2); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .nodo-alternar {
   position: absolute;
@@ -432,3 +497,15 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 1
 .dialogo h2 { margin: 0 0 8px; font-size: 16px; }
 .dialogo p { margin: 0 0 16px; color: var(--tinta-2); }
 .dialogo-botones { display: flex; justify-content: flex-end; gap: 8px; }
+
+.dialogo-personas { width: min(620px, 92vw); max-width: none; }
+.dialogo .dialogo-ayuda { margin: 0 0 12px; font-size: 12.5px; }
+.personas { list-style: none; margin: 0 0 12px; padding: 0; max-height: 46vh; overflow: auto; border-top: 1px solid var(--linea); }
+.personas li { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--linea); }
+.personas .personas-vacio { padding: 14px 0; color: var(--tinta-2); }
+.persona-nombre, .persona-nueva input { padding: 4px 8px; border: 1px solid var(--linea-fuerte); border-radius: 5px; background: var(--superficie); }
+.persona-nombre { flex: 0 1 190px; min-width: 110px; font-weight: 600; }
+.persona-carga { flex: 1; min-width: 0; color: var(--tinta-2); font-size: 12.5px; }
+.persona-nueva { display: flex; gap: 8px; margin-bottom: 12px; }
+.persona-nueva input { flex: 1; min-width: 0; }
+.dialogo .dialogo-error { margin: 0 0 12px; padding: 6px 10px; border-radius: 6px; color: var(--aviso); background: var(--aviso-suave); font-weight: 600; }

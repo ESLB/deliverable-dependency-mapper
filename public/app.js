@@ -2,14 +2,16 @@
 // reciben el estado y un conjunto de acciones; ninguna toca los datos por su cuenta.
 
 import { actualizar, ancestros, cambiarPadre, crear, descendientes, eliminar, mover, nuevoId } from '/lib/arbol.js';
-import { FILTROS, filtrar } from '/lib/filtros.js';
+import { FILTROS, filtrar, hayFiltro } from '/lib/filtros.js';
 import { exportarMarkdown } from '/lib/markdown.js';
+import { agregarPersona, asignar, desasignar, eliminarPersona, ordenarPersonas, renombrarPersona } from '/lib/personas.js';
 import { CRITICIDAD_RAIZ_NUEVA } from '/lib/reglas.js';
 import { derivar, formatoDias } from '/lib/sumas.js';
 import { h, pintarEn } from './dom.js';
 import { nombreDe } from './piezas.js';
 import { pintarGestion } from './vista-gestion.js';
 import { crearMapa } from './vista-mapa.js';
+import { limpiarErrorDePersonas, pintarPersonas } from './vista-personas.js';
 
 const CLAVE_UI = 'entregables.ui.v1';
 const VISTAS = ['gestion', 'mapa'];
@@ -22,6 +24,8 @@ const estado = {
   /** El documento tal como se guarda. null mientras no se pudo cargar. */
   doc: null,
   derivados: null,
+  /** id → nombre de las personas del documento. */
+  nombresDePersonas: new Map(),
   filtrado: null,
   seleccion: null,
   /** Si existe, no se puede editar ni guardar: {tipo, mensaje, detalle?, ruta?}. */
@@ -34,7 +38,8 @@ const estado = {
 // ---------------------------------------------------------------------------
 
 function cargarUi() {
-  const ui = { vista: 'gestion', filtro: 'todos', ocultarHechos: false, colapsadosGestion: new Set(), colapsadosMapa: new Set() };
+  // `busqueda` y `persona` no se guardan: al recargar se empieza sin buscar y viendo a todas las personas.
+  const ui = { vista: 'gestion', filtro: 'todos', busqueda: '', persona: '', ocultarHechos: false, colapsadosGestion: new Set(), colapsadosMapa: new Set() };
   try {
     const guardada = JSON.parse(localStorage.getItem(CLAVE_UI)) ?? {};
     if (VISTAS.includes(guardada.vista)) ui.vista = guardada.vista;
@@ -51,7 +56,7 @@ function cargarUi() {
 }
 
 function guardarUi() {
-  const { ui } = estado;
+  const { busqueda, persona, ...ui } = estado.ui;
   try {
     localStorage.setItem(
       CLAVE_UI,
@@ -74,18 +79,21 @@ const TEXTO_DE_GUARDADO = {
   guardado: 'Guardado',
   pendiente: 'Cambios sin guardar…',
   guardando: 'Guardando…',
-  error: 'No se pudo guardar. Reintentando…',
+  error: 'Reintentando guardar…',
   detenido: 'Guardado detenido',
 };
 
 function mostrarGuardado(situacion) {
   const marca = $('estado-guardado');
   marca.textContent = TEXTO_DE_GUARDADO[situacion];
+  marca.title = situacion === 'error' ? 'No se pudo guardar. Se vuelve a intentar cada pocos segundos.' : '';
   marca.dataset.situacion = situacion;
 }
 
 function recalcular() {
   estado.derivados = derivar(estado.doc.entregables);
+  estado.nombresDePersonas = new Map(estado.doc.personas.map((p) => [p.id, p.nombre]));
+  if (!estado.nombresDePersonas.has(estado.ui.persona)) estado.ui.persona = '';
   estado.filtrado = filtrar(estado.derivados, estado.ui);
   if (estado.seleccion && !estado.derivados.porId.has(estado.seleccion)) estado.seleccion = null;
 }
@@ -186,24 +194,43 @@ window.addEventListener('beforeunload', (evento) => {
 // ---------------------------------------------------------------------------
 
 /**
- * Aplica un cambio puro a la lista. Si la regla lo rechaza, avisa y repinta
+ * Aplica un cambio puro al documento, sin avisar ni repintar.
+ * @returns {string|null} null si se aplicó, o el mensaje de la regla que lo rechazó
+ */
+function intentar(cambio) {
+  if (estado.bloqueo || !estado.doc) return 'Ahora mismo no se puede editar.';
+  let nuevo;
+  try {
+    nuevo = cambio(estado.doc);
+  } catch (error) {
+    return error.message;
+  }
+  if (nuevo !== estado.doc) {
+    estado.doc = nuevo;
+    recalcular();
+    marcarSucio();
+  }
+  return null;
+}
+
+/**
+ * Aplica un cambio puro al documento. Si la regla lo rechaza, avisa y repinta
  * para que los controles vuelvan a mostrar el valor real.
  */
-function mutar(cambio, { silencioso = false } = {}) {
+function mutarDoc(cambio, { silencioso = false } = {}) {
   if (estado.bloqueo || !estado.doc) return false;
-  try {
-    const nueva = cambio(estado.doc.entregables);
-    if (nueva === estado.doc.entregables) return true;
-    estado.doc.entregables = nueva;
-  } catch (error) {
-    avisar(error.message);
-    programarPintado();
-    return false;
-  }
-  recalcular();
-  marcarSucio();
-  if (!silencioso) programarPintado();
-  return true;
+  const rechazo = intentar(cambio);
+  if (rechazo) avisar(rechazo);
+  if (rechazo || !silencioso) programarPintado();
+  return !rechazo;
+}
+
+/** Como `mutarDoc`, para los cambios que solo tocan la lista de entregables. */
+function mutar(cambio, opciones) {
+  return mutarDoc((doc) => {
+    const nueva = cambio(doc.entregables);
+    return nueva === doc.entregables ? doc : { ...doc, entregables: nueva };
+  }, opciones);
 }
 
 function expandirHasta(id) {
@@ -211,13 +238,16 @@ function expandirHasta(id) {
   for (const ancestro of ancestros(indice, id)) estado.ui.colapsadosGestion.delete(ancestro);
 }
 
-/** Si el filtro actual esconde al entregable, lo quita. */
+/** Si los filtros o la búsqueda esconden al entregable, los quita. */
 function asegurarVisible(id) {
   if (estado.filtrado.visibles.has(id)) return;
+  const habia = hayFiltro(estado.ui);
   estado.ui.filtro = 'todos';
+  estado.ui.busqueda = '';
+  estado.ui.persona = '';
   if (estado.derivados.porId.get(id).hecho) estado.ui.ocultarHechos = false;
   estado.filtrado = filtrar(estado.derivados, estado.ui);
-  avisar('Se quitó el filtro para mostrar el entregable.');
+  avisar(habia ? 'Se quitaron los filtros y la búsqueda para mostrar el entregable.' : 'Se dejó de ocultar lo hecho para mostrar el entregable.');
 }
 
 function crearEntregable(padre) {
@@ -285,6 +315,42 @@ const acciones = {
     programarPintado({ mostrar: id });
   },
 
+  asignar: (id, persona) => mutarDoc((doc) => asignar(doc, id, persona)),
+  desasignar: (id, persona) => mutarDoc((doc) => desasignar(doc, id, persona)),
+
+  // Las tres que siguen las usa el diálogo de personas, que tapa los avisos
+  // normales: devuelven null, o el mensaje del rechazo para que lo muestre él.
+  agregarPersona: (nombre) => intentar((doc) => agregarPersona(doc, { id: nuevoId(doc.personas), nombre })),
+
+  renombrarPersona: (id, nombre) => intentar((doc) => renombrarPersona(doc, id, nombre)),
+
+  async eliminarPersona(id) {
+    const cuantos = estado.doc.entregables.filter((e) => e.asignados.includes(id)).length;
+    if (cuantos > 0) {
+      const confirmado = await confirmar({
+        titulo: `¿Eliminar a «${estado.nombresDePersonas.get(id)}»?`,
+        mensaje: `Se quitará de ${cuantos === 1 ? 'el entregable que tiene asignado' : `los ${cuantos} entregables que tiene asignados`}. No se puede deshacer.`,
+        aceptar: 'Eliminar',
+      });
+      if (!confirmado) return null;
+    }
+    return intentar((doc) => eliminarPersona(doc, id));
+  },
+
+  abrirPersonas() {
+    limpiarErrorDePersonas();
+    $('dialogo-personas').showModal();
+    programarPintado();
+  },
+
+  cerrarPersonas: () => $('dialogo-personas').close(),
+
+  /** Cierra el diálogo y deja a la vista solo lo asignado a esa persona. */
+  verPersona(id) {
+    $('dialogo-personas').close();
+    cambiarUi({ persona: id });
+  },
+
   repintar: () => programarPintado(),
   avisar: (mensaje) => avisar(mensaje),
 };
@@ -316,10 +382,21 @@ function darFoco(clave) {
 
 function pintar() {
   const { ui } = estado;
+  // Un repintado que cambia de sitio una fila le quita el foco a su control; se lo devolvemos al final.
+  const conFoco = document.activeElement?.dataset?.foco;
 
   for (const boton of $('vistas').children) boton.setAttribute('aria-pressed', String(boton.dataset.vista === ui.vista));
   for (const boton of $('filtros').children) boton.setAttribute('aria-pressed', String(boton.dataset.filtro === ui.filtro));
   $('ocultar-hechos').checked = ui.ocultarHechos;
+  if ($('buscar').value !== ui.busqueda) $('buscar').value = ui.busqueda;
+  const personas = estado.doc ? ordenarPersonas(estado.doc.personas) : [];
+  $('filtro-persona').hidden = personas.length === 0;
+  $('filtro-persona').classList.toggle('activo', ui.persona !== '');
+  pintarEn(
+    $('filtro-persona'),
+    h('option', { value: '', selected: ui.persona === '' }, 'Todas las personas'),
+    personas.map((p) => h('option', { value: p.id, selected: ui.persona === p.id }, p.nombre)),
+  );
   if (location.hash.slice(1) !== ui.vista) history.replaceState(null, '', `#${ui.vista}`);
 
   pintarAviso();
@@ -328,14 +405,16 @@ function pintar() {
   $('vista-gestion').hidden = !hayDatos || ui.vista !== 'gestion';
   $('vista-mapa').hidden = !hayDatos || ui.vista !== 'mapa';
   $('resumen').hidden = !hayDatos;
-  for (const id of ['exportar', 'crear-raiz']) $(id).disabled = !hayDatos || Boolean(estado.bloqueo);
+  for (const id of ['abrir-personas', 'exportar', 'crear-raiz']) $(id).disabled = !hayDatos || Boolean(estado.bloqueo);
   if (!hayDatos) return;
 
   pintarResumen();
   if (ui.vista === 'gestion') pintarGestion(zonas, contexto);
   else mapa.pintar(contexto);
+  if ($('dialogo-personas').open) pintarPersonas($('personas-cuerpo'), contexto);
 
   if (focoPedido) darFoco(focoPedido);
+  else if (conFoco && document.activeElement === document.body) darFoco(conFoco);
   focoPedido = null;
   if (mostrarPedido) {
     document.querySelector(`tr[data-id="${CSS.escape(mostrarPedido)}"]`)?.scrollIntoView({ block: 'nearest' });
@@ -445,10 +524,21 @@ $('filtros').addEventListener('click', (evento) => {
 
 $('ocultar-hechos').addEventListener('change', (evento) => cambiarUi({ ocultarHechos: evento.target.checked }));
 
+$('filtro-persona').addEventListener('change', (evento) => cambiarUi({ persona: evento.target.value }));
+
+$('abrir-personas').addEventListener('click', acciones.abrirPersonas);
+
+$('buscar').addEventListener('input', (evento) => cambiarUi({ busqueda: evento.target.value }));
+$('buscar').addEventListener('keydown', (evento) => {
+  if (evento.key !== 'Escape' || estado.ui.busqueda === '') return;
+  evento.preventDefault();
+  cambiarUi({ busqueda: '' });
+});
+
 $('crear-raiz').addEventListener('click', () => crearEntregable(null));
 
 $('exportar').addEventListener('click', () => {
-  const markdown = exportarMarkdown(estado.doc.entregables);
+  const markdown = exportarMarkdown(estado.doc.entregables, { personas: estado.doc.personas });
   const direccion = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }));
   const enlace = h('a', { href: direccion, download: 'entregables.md' });
   document.body.append(enlace);

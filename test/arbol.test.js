@@ -102,7 +102,9 @@ test('normalizar: rellena los campos opcionales omitidos', () => {
     hecho: false,
     nota: '',
     dependeDe: [],
+    asignados: [],
   });
+  assert.deepEqual(normal.personas, [], 'un documento sin personas vale como una lista vacía');
 });
 
 test('crear: agrega como último hijo y mantiene el orden en profundidad', () => {
