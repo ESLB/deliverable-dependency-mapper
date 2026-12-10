@@ -1,0 +1,465 @@
+// Estado de la página, carga y guardado, y la barra superior. Las dos vistas
+// reciben el estado y un conjunto de acciones; ninguna toca los datos por su cuenta.
+
+import { actualizar, ancestros, cambiarPadre, crear, descendientes, eliminar, mover, nuevoId } from '/lib/arbol.js';
+import { FILTROS, filtrar } from '/lib/filtros.js';
+import { exportarMarkdown } from '/lib/markdown.js';
+import { CRITICIDAD_RAIZ_NUEVA } from '/lib/reglas.js';
+import { derivar, formatoDias } from '/lib/sumas.js';
+import { h, pintarEn } from './dom.js';
+import { nombreDe } from './piezas.js';
+import { pintarGestion } from './vista-gestion.js';
+import { crearMapa } from './vista-mapa.js';
+
+const CLAVE_UI = 'entregables.ui.v1';
+const VISTAS = ['gestion', 'mapa'];
+const ESPERA_DE_GUARDADO = 400;
+const ESPERA_DE_REINTENTO = 3000;
+
+const $ = (id) => document.getElementById(id);
+
+const estado = {
+  /** El documento tal como se guarda. null mientras no se pudo cargar. */
+  doc: null,
+  derivados: null,
+  filtrado: null,
+  seleccion: null,
+  /** Si existe, no se puede editar ni guardar: {tipo, mensaje, detalle?, ruta?}. */
+  bloqueo: null,
+  ui: cargarUi(),
+};
+
+// ---------------------------------------------------------------------------
+// Preferencias de la interfaz (no son datos: viven en el navegador)
+// ---------------------------------------------------------------------------
+
+function cargarUi() {
+  const ui = { vista: 'gestion', filtro: 'todos', ocultarHechos: false, colapsadosGestion: new Set(), colapsadosMapa: new Set() };
+  try {
+    const guardada = JSON.parse(localStorage.getItem(CLAVE_UI)) ?? {};
+    if (VISTAS.includes(guardada.vista)) ui.vista = guardada.vista;
+    if (FILTROS.includes(guardada.filtro)) ui.filtro = guardada.filtro;
+    ui.ocultarHechos = guardada.ocultarHechos === true;
+    ui.colapsadosGestion = new Set(guardada.colapsadosGestion ?? []);
+    ui.colapsadosMapa = new Set(guardada.colapsadosMapa ?? []);
+  } catch {
+    // Preferencias ilegibles: se empieza con las de fábrica.
+  }
+  const enDireccion = location.hash.slice(1);
+  if (VISTAS.includes(enDireccion)) ui.vista = enDireccion;
+  return ui;
+}
+
+function guardarUi() {
+  const { ui } = estado;
+  try {
+    localStorage.setItem(
+      CLAVE_UI,
+      JSON.stringify({ ...ui, colapsadosGestion: [...ui.colapsadosGestion], colapsadosMapa: [...ui.colapsadosMapa] }),
+    );
+  } catch {
+    // Sin almacenamiento local la página funciona igual.
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Carga y guardado
+// ---------------------------------------------------------------------------
+
+let sucio = false;
+let guardando = false;
+let temporizador = null;
+
+const TEXTO_DE_GUARDADO = {
+  guardado: 'Guardado',
+  pendiente: 'Cambios sin guardar…',
+  guardando: 'Guardando…',
+  error: 'No se pudo guardar. Reintentando…',
+  detenido: 'Guardado detenido',
+};
+
+function mostrarGuardado(situacion) {
+  const marca = $('estado-guardado');
+  marca.textContent = TEXTO_DE_GUARDADO[situacion];
+  marca.dataset.situacion = situacion;
+}
+
+function recalcular() {
+  estado.derivados = derivar(estado.doc.entregables);
+  estado.filtrado = filtrar(estado.derivados, estado.ui);
+  if (estado.seleccion && !estado.derivados.porId.has(estado.seleccion)) estado.seleccion = null;
+}
+
+async function cargar() {
+  let respuesta;
+  try {
+    respuesta = await (await fetch('/api/datos')).json();
+  } catch {
+    bloquear({ tipo: 'conexion', mensaje: 'No se pudo leer los datos. ¿Sigue en marcha el servidor local?' });
+    pintar();
+    return;
+  }
+  if (!respuesta.ok) {
+    estado.doc = null;
+    bloquear({ tipo: 'danado', ...respuesta });
+    pintar();
+    return;
+  }
+  estado.doc = respuesta.doc;
+  estado.bloqueo = null;
+  sucio = false;
+  recalcular();
+  mostrarGuardado('guardado');
+  pintar();
+}
+
+function bloquear(bloqueo) {
+  estado.bloqueo = bloqueo;
+  clearTimeout(temporizador);
+  mostrarGuardado('detenido');
+}
+
+function programarGuardado(espera = ESPERA_DE_GUARDADO) {
+  clearTimeout(temporizador);
+  temporizador = setTimeout(guardar, espera);
+}
+
+function marcarSucio() {
+  sucio = true;
+  mostrarGuardado('pendiente');
+  programarGuardado();
+}
+
+async function guardar({ alSalir = false } = {}) {
+  clearTimeout(temporizador);
+  if (!sucio || guardando || estado.bloqueo) return;
+  guardando = true;
+  sucio = false;
+  mostrarGuardado('guardando');
+
+  const cuerpo = JSON.stringify(estado.doc);
+  let respuesta;
+  let resultado;
+  try {
+    respuesta = await fetch('/api/datos', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: cuerpo,
+      // Deja terminar la petición aunque la pestaña se cierre (el navegador lo limita a cuerpos pequeños).
+      keepalive: alSalir && cuerpo.length < 60_000,
+    });
+    resultado = await respuesta.json();
+  } catch {
+    resultado = null;
+  }
+  guardando = false;
+
+  if (respuesta?.ok && resultado?.ok) {
+    estado.doc.revision = resultado.revision;
+    if (sucio) programarGuardado();
+    else mostrarGuardado('guardado');
+    return;
+  }
+  sucio = true;
+  if (resultado?.motivo === 'conflicto' || resultado?.motivo === 'danado' || resultado?.motivo === 'invalido') {
+    bloquear({ tipo: resultado.motivo, ...resultado });
+    pintar();
+    return;
+  }
+  mostrarGuardado('error');
+  programarGuardado(ESPERA_DE_REINTENTO);
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') guardar({ alSalir: true });
+});
+
+window.addEventListener('beforeunload', (evento) => {
+  if ((sucio || guardando) && !estado.bloqueo) {
+    guardar({ alSalir: true });
+    evento.preventDefault();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Cambios sobre los datos
+// ---------------------------------------------------------------------------
+
+/**
+ * Aplica un cambio puro a la lista. Si la regla lo rechaza, avisa y repinta
+ * para que los controles vuelvan a mostrar el valor real.
+ */
+function mutar(cambio, { silencioso = false } = {}) {
+  if (estado.bloqueo || !estado.doc) return false;
+  try {
+    const nueva = cambio(estado.doc.entregables);
+    if (nueva === estado.doc.entregables) return true;
+    estado.doc.entregables = nueva;
+  } catch (error) {
+    avisar(error.message);
+    programarPintado();
+    return false;
+  }
+  recalcular();
+  marcarSucio();
+  if (!silencioso) programarPintado();
+  return true;
+}
+
+function expandirHasta(id) {
+  const { indice } = estado.derivados;
+  for (const ancestro of ancestros(indice, id)) estado.ui.colapsadosGestion.delete(ancestro);
+}
+
+/** Si el filtro actual esconde al entregable, lo quita. */
+function asegurarVisible(id) {
+  if (estado.filtrado.visibles.has(id)) return;
+  estado.ui.filtro = 'todos';
+  if (estado.derivados.porId.get(id).hecho) estado.ui.ocultarHechos = false;
+  estado.filtrado = filtrar(estado.derivados, estado.ui);
+  avisar('Se quitó el filtro para mostrar el entregable.');
+}
+
+function crearEntregable(padre) {
+  const id = nuevoId(estado.doc?.entregables ?? []);
+  const criticidad = padre === null ? CRITICIDAD_RAIZ_NUEVA : null;
+  if (!mutar((lista) => crear(lista, { id, padre, criticidad }))) return;
+  estado.ui.vista = 'gestion';
+  estado.seleccion = id;
+  expandirHasta(id);
+  asegurarVisible(id);
+  programarPintado({ foco: `fila:${id}:nombre`, mostrar: id });
+}
+
+const acciones = {
+  crearHijo: (padre) => crearEntregable(padre),
+
+  /** `silencioso`: guarda sin repintar, para no interrumpir mientras se escribe. */
+  actualizar: (id, cambios, opciones) => mutar((lista) => actualizar(lista, id, cambios), opciones),
+
+  mover: (id, delta) => mutar((lista) => mover(lista, id, delta)),
+
+  cambiarPadre(id, padre) {
+    if (!mutar((lista) => cambiarPadre(lista, id, padre))) return;
+    expandirHasta(id);
+    programarPintado({ mostrar: id });
+  },
+
+  async eliminar(id) {
+    const { indice } = estado.derivados;
+    const entregable = indice.porId.get(id);
+    const cuelgan = descendientes(indice, id).length;
+    const confirmado = await confirmar({
+      titulo: `¿Eliminar «${nombreDe(entregable)}»?`,
+      mensaje:
+        cuelgan === 0
+          ? 'No se puede deshacer.'
+          : `También se ${cuelgan === 1 ? 'eliminará el entregable que cuelga' : `eliminarán los ${cuelgan} entregables que cuelgan`} de él. No se puede deshacer.`,
+      aceptar: 'Eliminar',
+    });
+    if (confirmado) mutar((lista) => eliminar(lista, id));
+  },
+
+  seleccionar(id) {
+    if (estado.seleccion === id) return;
+    estado.seleccion = id;
+    programarPintado();
+  },
+
+  alternar(conjunto, id) {
+    const colapsados = estado.ui[conjunto];
+    if (!colapsados.delete(id)) colapsados.add(id);
+    programarPintado();
+  },
+
+  colapsarEnMapa(ids) {
+    estado.ui.colapsadosMapa = new Set(ids);
+    programarPintado();
+  },
+
+  irAGestion(id) {
+    estado.ui.vista = 'gestion';
+    estado.seleccion = id;
+    expandirHasta(id);
+    asegurarVisible(id);
+    programarPintado({ mostrar: id });
+  },
+
+  repintar: () => programarPintado(),
+  avisar: (mensaje) => avisar(mensaje),
+};
+
+// ---------------------------------------------------------------------------
+// Pintado
+// ---------------------------------------------------------------------------
+
+const zonas = { tabla: $('tabla'), detalle: $('detalle') };
+const contexto = { estado, acciones };
+const mapa = crearMapa($('vista-mapa'), contexto);
+
+let cuadro = null;
+let focoPedido = null;
+let mostrarPedido = null;
+
+function programarPintado({ foco, mostrar } = {}) {
+  if (foco) focoPedido = foco;
+  if (mostrar) mostrarPedido = mostrar;
+  cuadro ??= requestAnimationFrame(() => {
+    cuadro = null;
+    pintar();
+  });
+}
+
+function darFoco(clave) {
+  document.querySelector(`[data-foco="${CSS.escape(clave)}"]`)?.focus();
+}
+
+function pintar() {
+  const { ui } = estado;
+
+  for (const boton of $('vistas').children) boton.setAttribute('aria-pressed', String(boton.dataset.vista === ui.vista));
+  for (const boton of $('filtros').children) boton.setAttribute('aria-pressed', String(boton.dataset.filtro === ui.filtro));
+  $('ocultar-hechos').checked = ui.ocultarHechos;
+  if (location.hash.slice(1) !== ui.vista) history.replaceState(null, '', `#${ui.vista}`);
+
+  pintarAviso();
+  const hayDatos = estado.doc !== null;
+  for (const id of ['resumen', 'vista-gestion', 'vista-mapa']) $(id).inert = Boolean(estado.bloqueo);
+  $('vista-gestion').hidden = !hayDatos || ui.vista !== 'gestion';
+  $('vista-mapa').hidden = !hayDatos || ui.vista !== 'mapa';
+  $('resumen').hidden = !hayDatos;
+  for (const id of ['exportar', 'crear-raiz']) $(id).disabled = !hayDatos || Boolean(estado.bloqueo);
+  if (!hayDatos) return;
+
+  pintarResumen();
+  if (ui.vista === 'gestion') pintarGestion(zonas, contexto);
+  else mapa.pintar(contexto);
+
+  if (focoPedido) darFoco(focoPedido);
+  focoPedido = null;
+  if (mostrarPedido) {
+    document.querySelector(`tr[data-id="${CSS.escape(mostrarPedido)}"]`)?.scrollIntoView({ block: 'nearest' });
+    mostrarPedido = null;
+  }
+  guardarUi();
+}
+
+function dato(rotulo, valor) {
+  return h('div', { class: 'dato' }, h('dd', valor), h('dt', rotulo));
+}
+
+function grupoDeResumen(titulo, suma, clase) {
+  return h(
+    'div',
+    { class: ['resumen-grupo', clase] },
+    h('h2', titulo),
+    h(
+      'dl',
+      dato('Días confirmados', formatoDias(suma.confirmados)),
+      dato(suma.noDefinidas === 1 ? 'Hoja no definida' : 'Hojas no definidas', String(suma.noDefinidas)),
+      dato(suma.incompletas === 1 ? 'Rama con desglose incompleto' : 'Ramas con desglose incompleto', String(suma.incompletas)),
+    ),
+    suma.hechos > 0 && h('p', { class: 'resumen-hechos' }, `Además, ${formatoDias(suma.hechos)} ya hechos.`),
+  );
+}
+
+function pintarResumen() {
+  const { total, alta } = estado.derivados.resumen;
+  pintarEn($('resumen'), grupoDeResumen('Todo lo pendiente', total), grupoDeResumen('Solo criticidad Alta', alta, 'de-alta'));
+}
+
+const TITULO_DE_BLOQUEO = {
+  danado: 'El archivo de datos está dañado. No se ha modificado ni se va a sobrescribir.',
+  conflicto: 'Los datos cambiaron fuera de esta pestaña, y esta dejó de guardar para no pisarlos.',
+  invalido: 'El servidor rechazó los datos de esta pestaña y no los guardó.',
+  conexion: 'Sin conexión con el servidor local.',
+};
+
+const AYUDA_DE_BLOQUEO = {
+  danado: 'Corrige el archivo o muévelo a otro sitio (se empezaría de cero) y vuelve a intentar.',
+  conflicto: 'Al recargar verás la versión guardada; lo último que cambiaste aquí se pierde.',
+  invalido: 'Recarga para volver a la versión guardada.',
+  conexion: 'Arráncalo con «pnpm start» y vuelve a intentar.',
+};
+
+function pintarAviso() {
+  const aviso = $('aviso');
+  const { bloqueo } = estado;
+  aviso.hidden = !bloqueo;
+  if (!bloqueo) return;
+  pintarEn(
+    aviso,
+    h('strong', TITULO_DE_BLOQUEO[bloqueo.tipo]),
+    bloqueo.ruta && h('p', 'Archivo: ', h('code', bloqueo.ruta)),
+    bloqueo.tipo !== 'conflicto' && bloqueo.mensaje && h('p', bloqueo.mensaje),
+    bloqueo.detalle?.length > 0 && h('ul', bloqueo.detalle.map((linea) => h('li', linea))),
+    h('p', AYUDA_DE_BLOQUEO[bloqueo.tipo]),
+    h('button', { type: 'button', onclick: cargar }, bloqueo.tipo === 'conflicto' || bloqueo.tipo === 'invalido' ? 'Recargar datos' : 'Reintentar'),
+  );
+}
+
+let temporizadorDeAviso = null;
+
+function avisar(mensaje) {
+  const tostada = $('tostada');
+  tostada.textContent = mensaje;
+  tostada.hidden = false;
+  clearTimeout(temporizadorDeAviso);
+  temporizadorDeAviso = setTimeout(() => {
+    tostada.hidden = true;
+  }, 6000);
+}
+
+function confirmar({ titulo, mensaje, aceptar }) {
+  const dialogo = $('dialogo');
+  $('dialogo-titulo').textContent = titulo;
+  $('dialogo-mensaje').textContent = mensaje;
+  $('dialogo-aceptar').textContent = aceptar;
+  dialogo.returnValue = 'cancelar';
+  return new Promise((resolve) => {
+    dialogo.addEventListener('close', () => resolve(dialogo.returnValue === 'aceptar'), { once: true });
+    dialogo.showModal();
+    $('dialogo-cancelar').focus();
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Barra superior
+// ---------------------------------------------------------------------------
+
+function cambiarUi(cambios) {
+  Object.assign(estado.ui, cambios);
+  if (estado.doc) estado.filtrado = filtrar(estado.derivados, estado.ui);
+  programarPintado();
+}
+
+$('vistas').addEventListener('click', (evento) => {
+  const vista = evento.target.closest('button')?.dataset.vista;
+  if (vista) cambiarUi({ vista });
+});
+
+$('filtros').addEventListener('click', (evento) => {
+  const filtro = evento.target.closest('button')?.dataset.filtro;
+  if (filtro) cambiarUi({ filtro });
+});
+
+$('ocultar-hechos').addEventListener('change', (evento) => cambiarUi({ ocultarHechos: evento.target.checked }));
+
+$('crear-raiz').addEventListener('click', () => crearEntregable(null));
+
+$('exportar').addEventListener('click', () => {
+  const markdown = exportarMarkdown(estado.doc.entregables);
+  const direccion = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }));
+  const enlace = h('a', { href: direccion, download: 'entregables.md' });
+  document.body.append(enlace);
+  enlace.click();
+  enlace.remove();
+  setTimeout(() => URL.revokeObjectURL(direccion), 1000);
+});
+
+window.addEventListener('hashchange', () => {
+  const vista = location.hash.slice(1);
+  if (VISTAS.includes(vista) && vista !== estado.ui.vista) cambiarUi({ vista });
+});
+
+cargar();

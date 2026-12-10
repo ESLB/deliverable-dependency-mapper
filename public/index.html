@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Entregables</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/estilos.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="barra">
+    <h1>Entregables</h1>
+    <div class="segmento" id="vistas" role="group" aria-label="Vista">
+      <button type="button" data-vista="gestion">Gestión</button>
+      <button type="button" data-vista="mapa">Mapa</button>
+    </div>
+    <div class="segmento" id="filtros" role="group" aria-label="Filtro">
+      <button type="button" data-filtro="todos">Todos</button>
+      <button type="button" data-filtro="alta">Criticidad Alta</button>
+      <button type="button" data-filtro="por-definir">Por definir</button>
+    </div>
+    <label class="conmutador"><input type="checkbox" id="ocultar-hechos"> Ocultar hechos</label>
+    <span class="espacio"></span>
+    <span id="estado-guardado" class="estado-guardado" role="status"></span>
+    <button type="button" id="exportar">Exportar Markdown</button>
+    <button type="button" id="crear-raiz" class="primario">+ Raíz</button>
+  </header>
+
+  <div id="aviso" class="aviso" role="alert" hidden></div>
+
+  <section id="resumen" class="resumen" aria-label="Resumen general"></section>
+
+  <main>
+    <section id="vista-gestion" class="vista-gestion" aria-label="Gestión">
+      <div id="tabla" class="tabla-marco"></div>
+      <aside id="detalle" class="detalle" aria-label="Detalle del entregable"></aside>
+    </section>
+    <section id="vista-mapa" class="vista-mapa" aria-label="Mapa" hidden></section>
+  </main>
+
+  <div id="tostada" class="tostada" role="status" hidden></div>
+
+  <dialog id="dialogo" class="dialogo">
+    <form method="dialog">
+      <h2 id="dialogo-titulo"></h2>
+      <p id="dialogo-mensaje"></p>
+      <div class="dialogo-botones">
+        <button type="submit" value="cancelar" id="dialogo-cancelar">Cancelar</button>
+        <button type="submit" value="aceptar" id="dialogo-aceptar" class="peligro"></button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

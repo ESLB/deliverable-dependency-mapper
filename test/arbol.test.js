@@ -1,0 +1,176 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  actualizar,
+  ancestros,
+  cambiarPadre,
+  candidatosADependencia,
+  candidatosAPadre,
+  completar,
+  crear,
+  descendientes,
+  documentoVacio,
+  eliminar,
+  indexar,
+  mover,
+  normalizar,
+  nuevoId,
+  validar,
+} from '../lib/arbol.js';
+
+// a ─┬─ a1 ─── a1x
+//    └─ a2
+// b
+const base = () =>
+  [
+    { id: 'a', nombre: 'A' },
+    { id: 'a1', padre: 'a', nombre: 'A1' },
+    { id: 'a1x', padre: 'a1', nombre: 'A1X' },
+    { id: 'a2', padre: 'a', nombre: 'A2' },
+    { id: 'b', nombre: 'B' },
+  ].map(completar);
+
+const ids = (lista) => lista.map((e) => e.id);
+const doc = (entregables) => ({ version: 1, revision: 0, entregables });
+
+test('indexar: raíces, hijos en el orden de la lista, ancestros y descendientes', () => {
+  const indice = indexar(base());
+  assert.deepEqual(indice.hijos.get(null), ['a', 'b']);
+  assert.deepEqual(indice.hijos.get('a'), ['a1', 'a2']);
+  assert.deepEqual(ancestros(indice, 'a1x'), ['a1', 'a']);
+  assert.deepEqual(descendientes(indice, 'a'), ['a1', 'a1x', 'a2']);
+});
+
+test('validar: el documento vacío y el de base son válidos', () => {
+  assert.deepEqual(validar(documentoVacio()), []);
+  assert.deepEqual(validar(doc(base())), []);
+});
+
+test('validar: detecta estructura y campos incorrectos', () => {
+  assert.equal(validar(null).length, 1);
+  assert.match(validar({ version: 2, revision: 0, entregables: [] })[0], /Versión no soportada/);
+  assert.match(validar({ version: 1, revision: 0, entregables: {} })[0], /lista/);
+  const con = (cambios) => validar(doc([completar({ id: 'a', nombre: 'A', ...cambios })]));
+  assert.match(con({ criticidad: 'urgente' })[0], /criticidad/);
+  assert.match(con({ urgencia: 3 })[0], /urgencia/);
+  assert.match(con({ dias: -1 })[0], /dias/);
+  assert.match(con({ dias: '3' })[0], /dias/);
+  assert.match(con({ hecho: 'sí' })[0], /hecho/);
+  assert.match(con({ nombre: 7 })[0], /nombre/);
+});
+
+test('validar: detecta ids repetidos, padres inexistentes y ciclos de padres', () => {
+  assert.match(validar(doc([completar({ id: 'a' }), completar({ id: 'a' })]))[0], /repetido/);
+  assert.match(validar(doc([completar({ id: 'a', padre: 'z' })]))[0], /no existe/);
+  const ciclo = [completar({ id: 'a', padre: 'b' }), completar({ id: 'b', padre: 'a' })];
+  assert.match(validar(doc(ciclo))[0], /ciclo/);
+});
+
+test('validar: detecta dependencias inválidas', () => {
+  const con = (id, dependeDe) => validar(doc(base().map((e) => (e.id === id ? { ...e, dependeDe } : e))));
+  assert.match(con('a', ['zzz'])[0], /no existe/);
+  assert.match(con('a', ['a'])[0], /sí mismo/);
+  assert.match(con('a1x', ['a'])[0], /ancestro/);
+  assert.match(con('a', ['a1x'])[0], /descendiente/);
+  assert.deepEqual(con('a1x', ['a2']), []);
+});
+
+test('validar: detecta bloqueos circulares, también los que pasan por la jerarquía', () => {
+  const directo = base().map((e) =>
+    e.id === 'a2' ? { ...e, dependeDe: ['b'] } : e.id === 'b' ? { ...e, dependeDe: ['a2'] } : e,
+  );
+  assert.match(validar(doc(directo))[0], /Bloqueo circular/);
+
+  // «a» depende de «b» (sus hijos heredan el bloqueo) y «b» depende de un hijo de «a».
+  const heredado = base().map((e) =>
+    e.id === 'a' ? { ...e, dependeDe: ['b'] } : e.id === 'b' ? { ...e, dependeDe: ['a2'] } : e,
+  );
+  assert.match(validar(doc(heredado))[0], /Bloqueo circular/);
+});
+
+test('normalizar: rellena los campos opcionales omitidos', () => {
+  const normal = normalizar({ entregables: [{ id: 'a', nombre: 'A' }] });
+  assert.deepEqual(validar(normal), []);
+  assert.deepEqual(normal.entregables[0], {
+    id: 'a',
+    padre: null,
+    nombre: 'A',
+    criticidad: null,
+    urgencia: null,
+    dias: null,
+    desgloseIncompleto: false,
+    hecho: false,
+    nota: '',
+    dependeDe: [],
+  });
+});
+
+test('crear: agrega como último hijo y mantiene el orden en profundidad', () => {
+  const lista = crear(base(), { id: 'a3', padre: 'a', nombre: 'A3' });
+  assert.deepEqual(ids(lista), ['a', 'a1', 'a1x', 'a2', 'a3', 'b']);
+  assert.throws(() => crear(base(), { id: 'a', nombre: 'otra' }), /Ya existe/);
+  assert.throws(() => crear(base(), { id: 'n', padre: 'zzz' }), /No existe/);
+});
+
+test('nuevoId: no repite ids existentes', () => {
+  const lista = base();
+  const id = nuevoId(lista);
+  assert.match(id, /^[a-z0-9]{6}$/);
+  assert.ok(!ids(lista).includes(id));
+});
+
+test('actualizar: cambia campos sin tocar la lista original y rechaza valores inválidos', () => {
+  const original = base();
+  const lista = actualizar(original, 'a1', { nombre: 'Nuevo', dias: 2.5, criticidad: 'alta' });
+  assert.equal(lista[1].nombre, 'Nuevo');
+  assert.equal(lista[1].dias, 2.5);
+  assert.equal(original[1].nombre, 'A1');
+  assert.throws(() => actualizar(original, 'a1', { dias: -3 }), /dias/);
+  assert.throws(() => actualizar(original, 'a1', { padre: 'b' }), /padre/);
+  assert.throws(() => actualizar(original, 'zzz', { nombre: 'x' }), /No existe/);
+});
+
+test('actualizar: valida las dependencias', () => {
+  const lista = actualizar(base(), 'a2', { dependeDe: ['a1'] });
+  assert.deepEqual(lista.find((e) => e.id === 'a2').dependeDe, ['a1']);
+  assert.throws(() => actualizar(lista, 'a1', { dependeDe: ['a2'] }), /Bloqueo circular/);
+  assert.throws(() => actualizar(lista, 'a1x', { dependeDe: ['a'] }), /ancestro/);
+  assert.throws(() => actualizar(lista, 'a1', { dependeDe: ['zzz'] }), /No existe/);
+});
+
+test('eliminar: quita el subárbol y las dependencias que lo apuntaban', () => {
+  const conDependencia = actualizar(base(), 'b', { dependeDe: ['a1x'] });
+  const lista = eliminar(conDependencia, 'a1');
+  assert.deepEqual(ids(lista), ['a', 'a2', 'b']);
+  assert.deepEqual(lista.find((e) => e.id === 'b').dependeDe, []);
+  assert.deepEqual(validar(doc(lista)), []);
+});
+
+test('mover: sube y baja entre hermanos, llevando el subárbol', () => {
+  assert.deepEqual(ids(mover(base(), 'a2', -1)), ['a', 'a2', 'a1', 'a1x', 'b']);
+  assert.deepEqual(ids(mover(base(), 'a', 1)), ['b', 'a', 'a1', 'a1x', 'a2']);
+  const lista = base();
+  assert.equal(mover(lista, 'a1', -1), lista, 'el primero no sube más');
+  assert.equal(mover(lista, 'b', 1), lista, 'el último no baja más');
+});
+
+test('cambiarPadre: mueve el subárbol y rechaza ciclos', () => {
+  const lista = cambiarPadre(base(), 'a1', 'b');
+  assert.deepEqual(ids(lista), ['a', 'a2', 'b', 'a1', 'a1x']);
+  assert.deepEqual(ids(cambiarPadre(base(), 'a1x', null)), ['a', 'a1', 'a2', 'b', 'a1x']);
+  assert.throws(() => cambiarPadre(base(), 'a', 'a1x'), /descendientes/);
+  assert.throws(() => cambiarPadre(base(), 'a', 'a'), /propio padre/);
+});
+
+test('cambiarPadre: rechaza el cambio si deja una dependencia inválida', () => {
+  const lista = actualizar(base(), 'a2', { dependeDe: ['b'] });
+  assert.throws(() => cambiarPadre(lista, 'a2', 'b'), /ancestro/);
+});
+
+test('candidatos: a padre excluye al subárbol; a dependencia excluye lo que rompería una regla', () => {
+  assert.deepEqual(candidatosAPadre(base(), 'a1'), ['a', 'a2', 'b']);
+  const lista = actualizar(base(), 'a2', { dependeDe: ['a1'] });
+  // «a1» no puede depender de su padre, de su hijo ni de «a2», que ya depende de él.
+  assert.deepEqual(candidatosADependencia(lista, 'a1'), ['b']);
+  assert.deepEqual(candidatosADependencia(lista, 'a2'), ['a1x', 'b']);
+});

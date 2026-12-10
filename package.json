@@ -1,0 +1,16 @@
+{
+  "name": "entregables",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Herramienta personal y local para mapear trabajo pendiente como un árbol de entregables.",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@10.2.1"
+}
