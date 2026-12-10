@@ -2,6 +2,8 @@
 
 import { ancestros } from '/lib/arbol.js';
 import { caminoHasta } from '/lib/camino.js';
+import { estaVencida, formatoFecha, formatoFechaLargo } from '/lib/fechas.js';
+import { bloquesDeNota, textoPlanoDeNota } from '/lib/notas.js';
 import { ETIQUETAS } from '/lib/reglas.js';
 import { formatoDias } from '/lib/sumas.js';
 import { h } from './dom.js';
@@ -49,6 +51,49 @@ export function chipDeUrgencia(urgencia) {
   return h('span', { class: ['chip', `urg-${urgencia}`], title: `Urgencia ${ETIQUETAS[urgencia]}` }, `Urg. ${ETIQUETAS[urgencia].toLowerCase()}`);
 }
 
+/**
+ * Lo que se muestra de la fecha tentativa de un entregable, o null si no tiene.
+ * `ahora` es un momento de `momentoLocal`.
+ * @returns {{corta: string, larga: string, vencida: boolean, titulo: string}|null}
+ * `corta`: "15 dic 2pm". `larga`: "martes 15 de diciembre de 2026, 2pm".
+ * `vencida`: ya pasó y el entregable sigue pendiente.
+ */
+export function fechaQueMostrar(entregable, info, ahora) {
+  const fecha = entregable.fechaTentativa;
+  if (!fecha) return null;
+  const larga = formatoFechaLargo(fecha);
+  const vencida = info.pendiente && estaVencida(fecha, ahora);
+  return { corta: formatoFecha(fecha, Number(ahora.slice(0, 4))), larga, vencida, titulo: `Fecha tentativa${vencida ? ', ya pasó' : ''}: ${larga}` };
+}
+
+/** La fecha tentativa en una marca corta, resaltada si está vencida. */
+export function chipDeFecha(entregable, info, ahora) {
+  const fecha = fechaQueMostrar(entregable, info, ahora);
+  return fecha && h('span', { class: ['marca', 'fecha', fecha.vencida && 'vencida'], title: fecha.titulo }, fecha.corta);
+}
+
+/**
+ * La nota con su formato: párrafos, negrita y viñetas (ver lib/notas.js). Se
+ * arma nodo a nodo, así que el texto de la nota nunca se interpreta como HTML.
+ */
+export function notaConFormato(nota) {
+  const texto = (partes) => partes.map((parte) => (parte.negrita ? h('strong', parte.texto) : parte.texto));
+  const lista = (items) => h('ul', items.map((item) => h('li', texto(item.partes), item.hijos.length > 0 && lista(item.hijos))));
+  return h(
+    'div',
+    { class: 'nota-formato' },
+    bloquesDeNota(nota).map((bloque) =>
+      bloque.tipo === 'lista' ? lista(bloque.items) : h('p', bloque.lineas.map((linea, lugar) => [lugar > 0 && h('br'), texto(linea)])),
+    ),
+  );
+}
+
+/** El principio de la nota, sin formato, para un texto emergente. */
+export function resumenDeNota(nota, maximo = 300) {
+  const plano = textoPlanoDeNota(nota);
+  return plano.length > maximo ? `${plano.slice(0, maximo).trimEnd()}…` : plano;
+}
+
 /** "13 d + 1 no definida": la suma de una rama en poco espacio. */
 export function sumaCorta(suma) {
   const dias = formatoDias(suma.confirmados);
@@ -62,7 +107,7 @@ export function sumaCorta(suma) {
  * se esperan unas a otras. Si no, null.
  */
 export function caminoQueMostrar(derivados, id) {
-  if (derivados.porId.get(id).hecho) return null;
+  if (!derivados.porId.get(id).pendiente) return null;
   const camino = caminoHasta(derivados, id);
   return camino.todo.ajenas > 0 || camino.cadena.pasos.length > 1 ? camino : null;
 }

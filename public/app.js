@@ -3,6 +3,7 @@
 
 import { actualizar, ancestros, cambiarPadre, crear, descendientes, eliminar, mover, nuevoId } from '/lib/arbol.js';
 import { FILTROS, filtrar, hayFiltro } from '/lib/filtros.js';
+import { momentoLocal } from '/lib/fechas.js';
 import { exportarMarkdown } from '/lib/markdown.js';
 import { agregarPersona, asignar, desasignar, eliminarPersona, ordenarPersonas, renombrarPersona } from '/lib/personas.js';
 import { CRITICIDAD_RAIZ_NUEVA } from '/lib/reglas.js';
@@ -11,6 +12,7 @@ import { h, pintarEn } from './dom.js';
 import { nombreDe } from './piezas.js';
 import { pintarGestion } from './vista-gestion.js';
 import { crearMapa } from './vista-mapa.js';
+import { pintarNota } from './vista-nota.js';
 import { limpiarErrorDePersonas, pintarPersonas } from './vista-personas.js';
 
 const CLAVE_UI = 'entregables.ui.v1';
@@ -28,6 +30,10 @@ const estado = {
   nombresDePersonas: new Map(),
   filtrado: null,
   seleccion: null,
+  /** Id del entregable cuya nota está abierta en su diálogo, o null. */
+  notaAbierta: null,
+  /** El momento del último pintado (ver `momentoLocal`), para saber qué fechas tentativas ya pasaron. */
+  ahora: momentoLocal(new Date()),
   /** Si existe, no se puede editar ni guardar: {tipo, mensaje, detalle?, ruta?}. */
   bloqueo: null,
   ui: cargarUi(),
@@ -39,12 +45,12 @@ const estado = {
 
 function cargarUi() {
   // `busqueda` y `persona` no se guardan: al recargar se empieza sin buscar y viendo a todas las personas.
-  const ui = { vista: 'gestion', filtro: 'todos', busqueda: '', persona: '', ocultarHechos: false, colapsadosGestion: new Set(), colapsadosMapa: new Set() };
+  const ui = { vista: 'gestion', filtro: 'todos', busqueda: '', persona: '', soloPendientes: false, colapsadosGestion: new Set(), colapsadosMapa: new Set() };
   try {
     const guardada = JSON.parse(localStorage.getItem(CLAVE_UI)) ?? {};
     if (VISTAS.includes(guardada.vista)) ui.vista = guardada.vista;
     if (FILTROS.includes(guardada.filtro)) ui.filtro = guardada.filtro;
-    ui.ocultarHechos = guardada.ocultarHechos === true;
+    ui.soloPendientes = guardada.soloPendientes === true;
     ui.colapsadosGestion = new Set(guardada.colapsadosGestion ?? []);
     ui.colapsadosMapa = new Set(guardada.colapsadosMapa ?? []);
   } catch {
@@ -245,9 +251,9 @@ function asegurarVisible(id) {
   estado.ui.filtro = 'todos';
   estado.ui.busqueda = '';
   estado.ui.persona = '';
-  if (estado.derivados.porId.get(id).hecho) estado.ui.ocultarHechos = false;
+  if (!estado.derivados.porId.get(id).pendiente) estado.ui.soloPendientes = false;
   estado.filtrado = filtrar(estado.derivados, estado.ui);
-  avisar(habia ? 'Se quitaron los filtros y la búsqueda para mostrar el entregable.' : 'Se dejó de ocultar lo hecho para mostrar el entregable.');
+  avisar(habia ? 'Se quitaron los filtros y la búsqueda para mostrar el entregable.' : 'Se quitó «Solo pendientes» para mostrar el entregable.');
 }
 
 function crearEntregable(padre) {
@@ -351,6 +357,19 @@ const acciones = {
     cambiarUi({ persona: id });
   },
 
+  /** Abre el diálogo para leer y escribir la nota de un entregable. */
+  abrirNota(id) {
+    if (estado.bloqueo) return;
+    estado.notaAbierta = id;
+    pintarNota($('nota-cuerpo'), contexto);
+    $('dialogo-nota').showModal();
+    const campo = $('nota-cuerpo').querySelector('.nota-campo');
+    campo.focus();
+    campo.setSelectionRange(campo.value.length, campo.value.length);
+  },
+
+  cerrarNota: () => $('dialogo-nota').close(),
+
   repintar: () => programarPintado(),
   avisar: (mensaje) => avisar(mensaje),
 };
@@ -382,12 +401,13 @@ function darFoco(clave) {
 
 function pintar() {
   const { ui } = estado;
+  estado.ahora = momentoLocal(new Date());
   // Un repintado que cambia de sitio una fila le quita el foco a su control; se lo devolvemos al final.
   const conFoco = document.activeElement?.dataset?.foco;
 
   for (const boton of $('vistas').children) boton.setAttribute('aria-pressed', String(boton.dataset.vista === ui.vista));
   for (const boton of $('filtros').children) boton.setAttribute('aria-pressed', String(boton.dataset.filtro === ui.filtro));
-  $('ocultar-hechos').checked = ui.ocultarHechos;
+  $('solo-pendientes').checked = ui.soloPendientes;
   if ($('buscar').value !== ui.busqueda) $('buscar').value = ui.busqueda;
   const personas = estado.doc ? ordenarPersonas(estado.doc.personas) : [];
   $('filtro-persona').hidden = personas.length === 0;
@@ -400,6 +420,8 @@ function pintar() {
   if (location.hash.slice(1) !== ui.vista) history.replaceState(null, '', `#${ui.vista}`);
 
   pintarAviso();
+  // Un bloqueo deja de guardar: no se sigue escribiendo una nota que se perdería, y el aviso queda a la vista.
+  if (estado.bloqueo && $('dialogo-nota').open) $('dialogo-nota').close();
   const hayDatos = estado.doc !== null;
   for (const id of ['resumen', 'vista-gestion', 'vista-mapa']) $(id).inert = Boolean(estado.bloqueo);
   $('vista-gestion').hidden = !hayDatos || ui.vista !== 'gestion';
@@ -412,6 +434,7 @@ function pintar() {
   if (ui.vista === 'gestion') pintarGestion(zonas, contexto);
   else mapa.pintar(contexto);
   if ($('dialogo-personas').open) pintarPersonas($('personas-cuerpo'), contexto);
+  if ($('dialogo-nota').open) pintarNota($('nota-cuerpo'), contexto);
 
   if (focoPedido) darFoco(focoPedido);
   else if (conFoco && document.activeElement === document.body) darFoco(conFoco);
@@ -428,6 +451,10 @@ function dato(rotulo, valor) {
 }
 
 function grupoDeResumen(titulo, suma, clase) {
+  const fueraDeLaCuenta = [
+    suma.hechos > 0 && `${formatoDias(suma.hechos)} ya hechos`,
+    suma.despriorizados > 0 && `${formatoDias(suma.despriorizados)} despriorizados`,
+  ].filter(Boolean);
   return h(
     'div',
     { class: ['resumen-grupo', clase] },
@@ -438,7 +465,7 @@ function grupoDeResumen(titulo, suma, clase) {
       dato(suma.noDefinidas === 1 ? 'Hoja no definida' : 'Hojas no definidas', String(suma.noDefinidas)),
       dato(suma.incompletas === 1 ? 'Rama con desglose incompleto' : 'Ramas con desglose incompleto', String(suma.incompletas)),
     ),
-    suma.hechos > 0 && h('p', { class: 'resumen-hechos' }, `Además, ${formatoDias(suma.hechos)} ya hechos.`),
+    fueraDeLaCuenta.length > 0 && h('p', { class: 'resumen-hechos' }, `No cuentan: ${fueraDeLaCuenta.join(' y ')}.`),
   );
 }
 
@@ -522,11 +549,17 @@ $('filtros').addEventListener('click', (evento) => {
   if (filtro) cambiarUi({ filtro });
 });
 
-$('ocultar-hechos').addEventListener('change', (evento) => cambiarUi({ ocultarHechos: evento.target.checked }));
+$('solo-pendientes').addEventListener('change', (evento) => cambiarUi({ soloPendientes: evento.target.checked }));
 
 $('filtro-persona').addEventListener('change', (evento) => cambiarUi({ persona: evento.target.value }));
 
 $('abrir-personas').addEventListener('click', acciones.abrirPersonas);
+
+// También se cierra con Escape: al cerrarse, la página se pone al día con lo escrito.
+$('dialogo-nota').addEventListener('close', () => {
+  estado.notaAbierta = null;
+  programarPintado();
+});
 
 $('buscar').addEventListener('input', (evento) => cambiarUi({ busqueda: evento.target.value }));
 $('buscar').addEventListener('keydown', (evento) => {

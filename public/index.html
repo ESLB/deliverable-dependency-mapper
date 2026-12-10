@@ -23,7 +23,7 @@
     </div>
     <input type="search" id="buscar" class="buscar" placeholder="Buscar por nombre…" aria-label="Buscar por nombre" autocomplete="off" spellcheck="false">
     <select id="filtro-persona" class="filtro-persona" aria-label="Filtrar por persona" title="Ver solo lo asignado a una persona" hidden></select>
-    <label class="conmutador"><input type="checkbox" id="ocultar-hechos"> Ocultar hechos</label>
+    <label class="conmutador" title="Oculta lo hecho y lo despriorizado"><input type="checkbox" id="solo-pendientes"> Solo pendientes</label>
     <span class="espacio"></span>
     <span id="estado-guardado" class="estado-guardado" role="status"></span>
     <button type="button" id="abrir-personas" title="Agregar, renombrar o eliminar personas">Personas</button>
@@ -58,6 +58,10 @@
 
   <dialog id="dialogo-personas" class="dialogo dialogo-personas" aria-label="Personas">
     <div id="personas-cuerpo"></div>
+  </dialog>
+
+  <dialog id="dialogo-nota" class="dialogo dialogo-nota" aria-label="Nota">
+    <div id="nota-cuerpo" class="nota-cuerpo"></div>
   </dialog>
 </body>
 </html>

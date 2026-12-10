@@ -105,6 +105,16 @@ test('cargaPorPersona: cuenta asignaciones y el esfuerzo de sus hojas pendientes
   assert.deepEqual(carga.get('luis'), { asignaciones: 3, hojas: 2, dias: 2, sinEstimar: 1 }, 'la hoja hecha cuenta como asignación pero no como pendiente');
   assert.deepEqual(carga.get('marta'), { asignaciones: 2, hojas: 1, dias: 6, sinEstimar: 0 }, 'la rama cuenta como asignación pero no suma días');
 
+  const conDespriorizada = normalizar({
+    personas: [{ id: 'x', nombre: 'X' }],
+    entregables: [{ id: 'a', dias: 1, asignados: ['x'] }, { id: 'b', dias: 7, despriorizado: true, asignados: ['x'] }],
+  });
+  assert.deepEqual(
+    cargaPorPersona(conDespriorizada, derivar(conDespriorizada.entregables)).get('x'),
+    { asignaciones: 2, hojas: 1, dias: 1, sinEstimar: 0 },
+    'lo despriorizado cuenta como asignación pero no como pendiente',
+  );
+
   const sinNadie = normalizar({ personas: [{ id: 'x', nombre: 'X' }], entregables: [{ id: 'a', dias: 1 }] });
   assert.deepEqual(cargaPorPersona(sinNadie, derivar(sinNadie.entregables)).get('x'), { asignaciones: 0, hojas: 0, dias: 0, sinEstimar: 0 });
 });

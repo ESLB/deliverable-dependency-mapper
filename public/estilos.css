@@ -194,6 +194,20 @@ button.peligro:hover:not(:disabled) { background: var(--alta); color: #fff; }
   background: var(--superficie-2);
 }
 .marca.bloqueado, .marca.incompleto { color: var(--aviso); background: var(--aviso-suave); font-weight: 600; }
+.marca.despriorizado { background: transparent; box-shadow: inset 0 0 0 1px var(--linea-fuerte); font-style: italic; }
+.marca.fecha { color: var(--tinta); font-variant-numeric: tabular-nums; }
+/* Fecha que ya pasó en algo pendiente. Donde hay sitio lo dice también con texto. */
+.marca.fecha.vencida { color: var(--alta); background: transparent; box-shadow: inset 0 0 0 1px var(--alta); font-weight: 600; }
+button.marca { border: 0; cursor: pointer; }
+button.marca:hover:not(:disabled) { background: var(--linea); color: var(--tinta); }
+
+/* Nota con formato: párrafos, negrita y viñetas. */
+.nota-formato { overflow-wrap: anywhere; }
+.nota-formato p, .dialogo .nota-formato p { margin: 0 0 8px; color: inherit; }
+.nota-formato ul { margin: 0 0 8px; padding-left: 20px; }
+.nota-formato ul ul { margin: 2px 0 0; }
+.nota-formato li { padding: 1px 0; }
+.nota-formato > :last-child { margin-bottom: 0; }
 
 /* Personas: borde continuo si está asignada al entregable; discontinuo si solo está en lo que cuelga de él. */
 .personas-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 4px; min-width: 0; }
@@ -249,13 +263,13 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 1
 
 /* Anchos fijos por columna: el nombre se queda con lo que sobra. */
 .tabla { width: 100%; min-width: 1080px; border-collapse: collapse; table-layout: fixed; }
-.tabla th.c-criticidad { width: 108px; }
-.tabla th.c-urgencia { width: 78px; }
-.tabla th.c-personas { width: 130px; }
+.tabla th.c-criticidad { width: 104px; }
+.tabla th.c-urgencia { width: 72px; }
+.tabla th.c-personas { width: 120px; }
 .tabla th.c-dias { width: 100px; }
 .tabla th.c-suma { width: 19%; }
 .tabla th.c-incompleto { width: 106px; }
-.tabla th.c-acciones { width: 140px; }
+.tabla th.c-acciones { width: 164px; }
 .tabla td.c-suma { white-space: normal; }
 .tabla th {
   position: sticky;
@@ -271,7 +285,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 1
   white-space: nowrap;
 }
 .tabla td { padding: 3px 8px; border-bottom: 1px solid var(--linea); vertical-align: middle; white-space: nowrap; }
-.tabla .c-criticidad select { width: 92px; }
+.tabla .c-criticidad select { width: 88px; }
 /* Las acciones quedan a la vista aunque la tabla no quepa a lo ancho. */
 .tabla .c-acciones { position: sticky; right: 0; background: var(--superficie); box-shadow: -1px 0 0 var(--linea); }
 .fila:hover .c-acciones { background: var(--superficie-2); }
@@ -284,20 +298,28 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 1
 .fila.rama .nombre { font-weight: 600; }
 .fila.contexto > td > * { opacity: 0.5; }
 .fila.hecho .nombre { text-decoration: line-through; color: var(--tinta-2); }
-.fila.hecho .c-criticidad, .fila.hecho .c-urgencia, .fila.hecho .c-personas, .fila.hecho .c-dias, .fila.hecho .c-suma { opacity: 0.5; }
+/* Lo despriorizado no va tachado como lo hecho: va en cursiva y lleva su marca. */
+.fila.despriorizado .nombre { font-style: italic; color: var(--tinta-2); }
+.fila:is(.hecho, .despriorizado) :is(.c-criticidad, .c-urgencia, .c-personas, .c-dias, .c-suma) { opacity: 0.5; }
 
-.celda-nombre { display: flex; align-items: center; gap: 6px; padding-left: calc(var(--nivel) * 22px); overflow: hidden; }
-.celda-nombre .marca { flex: none; }
+/* Todo se alinea con la línea del nombre; debajo de él puede ir una segunda línea con la fecha. */
+.celda-nombre { display: flex; align-items: flex-start; gap: 6px; padding-left: calc(var(--nivel) * 22px); overflow: hidden; }
+.celda-nombre > .marca { flex: none; margin-top: 4px; }
+.celda-nombre > .alternar { margin-top: 2px; }
+.celda-nombre > .casilla-hecho { margin-top: 6px; }
 .alternar { flex: none; width: 22px; height: 22px; padding: 0; border: 0; background: transparent; color: var(--tinta-2); font-size: 17px; line-height: 1; }
 .casilla-hecho { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--hecho); }
+.nombre-y-fecha { flex: 1; width: 0; min-width: 90px; display: flex; flex-direction: column; }
+.fecha-de-fila { padding: 0 7px 2px; overflow: hidden; text-overflow: ellipsis; color: var(--tinta-2); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.fecha-de-fila.vencida { color: var(--alta); font-weight: 600; }
 
-.nombre, .dias, .nota, .selector {
+.nombre, .dias, .selector {
   border: 1px solid transparent;
   border-radius: 5px;
   background: transparent;
   padding: 3px 6px;
 }
-.nombre { flex: 1; width: 0; min-width: 90px; text-overflow: ellipsis; }
+.nombre { width: 100%; text-overflow: ellipsis; }
 .nombre:hover, .dias:hover { border-color: var(--linea-fuerte); }
 .nombre:focus, .dias:focus { background: var(--superficie); border-color: var(--acento); outline: none; }
 
@@ -309,7 +331,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 1
 /* Lista "Para empezar": las hojas van sueltas, con su ruta al lado del nombre. */
 .tabla.en-lista .c-suma, .tabla.en-lista .c-incompleto { display: none; }
 .nota-de-lista { margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--linea); color: var(--tinta-2); font-size: 12.5px; }
-.ruta-en-lista { flex: 0 1 auto; min-width: 0; max-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tinta-2); font-size: 12px; }
+.ruta-en-lista { flex: 0 1 auto; min-width: 0; max-width: 34%; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tinta-2); font-size: 12px; }
 
 .celda-suma { display: flex; align-items: center; gap: 10px; }
 .suma { font-variant-numeric: tabular-nums; }
@@ -324,6 +346,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 1
 .fila .boton-fila { opacity: 0.55; }
 .fila:hover .boton-fila, .fila.seleccionada .boton-fila, .fila:focus-within .boton-fila { opacity: 1; }
 .boton-fila:hover:not(:disabled) { border-color: var(--linea-fuerte); color: var(--tinta); }
+.boton-fila[aria-pressed="true"] { border-color: var(--linea-fuerte); background: var(--superficie-2); color: var(--tinta); font-weight: 700; }
 
 /* Panel de detalle */
 
@@ -341,18 +364,24 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 1
 .campo { margin-bottom: 12px; }
 .campo-rotulo { margin-bottom: 3px; color: var(--tinta-2); font-size: 12px; font-weight: 600; }
 .campo-en-linea { display: flex; align-items: baseline; gap: 6px; margin-bottom: 12px; cursor: pointer; }
+.campo-en-linea.junto-a-su-ayuda { margin-bottom: 0; }
 .ayuda { margin: 4px 0 0; color: var(--tinta-2); font-size: 12px; }
-.detalle .nombre, .detalle .dias, .nota, .selector { border-color: var(--linea-fuerte); background: var(--superficie); }
-.detalle .nombre, .nota, .selector { width: 100%; }
+.detalle .nombre, .detalle .dias, .selector { border-color: var(--linea-fuerte); background: var(--superficie); }
+.selector { width: 100%; }
 .detalle .nombre { font-weight: 600; }
 .detalle .celda-suma { flex-wrap: wrap; }
-.nota { resize: vertical; min-height: 70px; }
+.fecha-campos { display: flex; align-items: center; gap: 6px; }
+.fecha-dia, .fecha-hora { padding: 3px 6px; border: 1px solid var(--linea-fuerte); border-radius: 5px; background: var(--superficie); }
+.fecha-dia { flex: 1; min-width: 0; }
+.fecha-hora { flex: none; cursor: pointer; }
+.nota-lectura { max-height: 260px; overflow: auto; margin-bottom: 5px; padding: 8px 10px; border: 1px solid var(--linea); border-radius: 6px; background: var(--superficie-2); }
 .dependencias { list-style: none; margin: 0 0 6px; padding: 0; }
 .dependencias li { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
 .dependencia-nombre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dependencia-estado { flex: none; font-size: 11.5px; padding: 0 6px; border-radius: 4px; }
 .dependencia-estado.hecha { color: var(--hecho); }
 .dependencia-estado.pendiente { color: var(--aviso); background: var(--aviso-suave); font-weight: 600; }
+.dependencia-estado.despriorizada { color: var(--tinta-2); font-style: italic; }
 /* Camino hasta terminarlo */
 .camino-linea { margin: 0 0 2px; }
 .camino-linea + .ayuda { margin: 0 0 6px; }
@@ -432,10 +461,15 @@ button.enlace:hover:not(:disabled) { background: transparent; filter: brightness
 .nodo.sin-estimar .nodo-suma { color: var(--aviso); font-weight: 600; }
 .nodo.hecho { opacity: 0.6; box-shadow: none; }
 .nodo.hecho .nodo-nombre { text-decoration: line-through; }
+.nodo.despriorizado { opacity: 0.6; box-shadow: none; border-style: dotted; }
+.nodo.despriorizado .nodo-nombre { font-style: italic; }
+.nodo.despriorizado .nodo-suma { font-style: italic; }
 .nodo.contexto { opacity: 0.5; }
 .nodo.seleccionado { outline: 2.5px solid var(--acento); outline-offset: 1px; }
 .nodo.relacionado:not(.seleccionado) { outline: 2px solid var(--dependencia); outline-offset: 1px; }
-.nodo-nombre { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nodo-cabecera { display: flex; align-items: center; gap: 6px; }
+.nodo-cabecera .marca { flex: none; }
+.nodo-nombre { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nodo.hoja .nodo-nombre { font-weight: 500; }
 .visto { color: var(--hecho); }
 .nodo-etiquetas, .nodo-pie { display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; }
@@ -474,7 +508,6 @@ button.enlace:hover:not(:disabled) { background: transparent; filter: brightness
 .ficha-dato { display: grid; grid-template-columns: 84px 1fr; gap: 8px; padding: 4px 0; border-top: 1px solid var(--linea); font-size: 13px; }
 .ficha-dato dt { color: var(--tinta-2); font-size: 12px; }
 .ficha-dato dd { margin: 0; }
-.ficha-nota { white-space: pre-wrap; }
 
 /* --- Avisos breves y diálogo ----------------------------------------------- */
 
@@ -508,4 +541,20 @@ button.enlace:hover:not(:disabled) { background: transparent; filter: brightness
 .persona-carga { flex: 1; min-width: 0; color: var(--tinta-2); font-size: 12.5px; }
 .persona-nueva { display: flex; gap: 8px; margin-bottom: 12px; }
 .persona-nueva input { flex: 1; min-width: 0; }
+/* Diálogo de la nota: el campo para escribir y, al lado, cómo queda. */
+.dialogo-nota { width: min(1040px, 94vw); max-width: none; }
+.nota-cuerpo { display: flex; flex-direction: column; height: min(640px, 76vh); }
+.nota-herramientas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 10px; }
+.nota-herramientas .ayuda { margin: 0 0 0 4px; }
+.nota-columnas { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+.nota-campo, .nota-vista { min-height: 0; padding: 10px 12px; border-radius: 6px; line-height: 1.5; }
+.nota-campo { resize: none; border: 1px solid var(--linea-fuerte); background: var(--superficie); tab-size: 2; }
+.nota-campo:focus { border-color: var(--acento); outline: none; }
+.nota-vista { overflow: auto; border: 1px dashed var(--linea-fuerte); background: var(--superficie-2); }
+.dialogo .nota-vista-vacia { margin: 0; font-style: italic; }
+.nota-guardado { margin: 0 auto 0 0; align-self: center; }
+@media (max-width: 760px) {
+  .nota-columnas { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+}
+
 .dialogo .dialogo-error { margin: 0 0 12px; padding: 6px 10px; border-radius: 6px; color: var(--aviso); background: var(--aviso-suave); font-weight: 600; }

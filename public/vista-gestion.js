@@ -1,12 +1,13 @@
 // Vista Gestión: tabla-árbol editable y panel de detalle del entregable seleccionado.
 
 import { candidatosADependencia, candidatosAPadre } from '/lib/arbol.js';
+import { ETIQUETA_DE_HORA, HORAS, HORA_POR_DEFECTO, componerFecha, partesDeFecha } from '/lib/fechas.js';
 import { hayFiltro, ordenarParaEmpezar } from '/lib/filtros.js';
 import { ordenarPersonas } from '/lib/personas.js';
 import { DEFINICION_CRITICIDAD, DEFINICION_URGENCIA, ETIQUETAS, NIVELES, pesoNivel } from '/lib/reglas.js';
 import { formatoDias, textoSuma } from '/lib/sumas.js';
 import { h, pintarEn } from './dom.js';
-import { caminoQueMostrar, chipsDePersonas, clasesDeCriticidad, nombreDe, origenDeCriticidad, rutaDe, textoDeCadena, textoDeTodo, tituloDeCriticidad } from './piezas.js';
+import { caminoQueMostrar, chipsDePersonas, fechaQueMostrar, clasesDeCriticidad, nombreDe, notaConFormato, origenDeCriticidad, resumenDeNota, rutaDe, textoDeCadena, textoDeTodo, tituloDeCriticidad } from './piezas.js';
 
 const DE_MAYOR_A_MENOR = [...NIVELES].reverse();
 
@@ -14,6 +15,16 @@ const MOTIVO_DE_HECHO = {
   heredado: 'Hecho porque un ancestro está marcado como hecho.',
   hijos: 'Hecho porque todos sus hijos lo están.',
 };
+
+const MOTIVO_DE_DESPRIORIZADO = {
+  heredado: 'Despriorizado porque un ancestro lo está.',
+  hijos: 'Despriorizado porque todos sus hijos lo están.',
+};
+
+const QUE_ES_DESPRIORIZAR = 'Ya no se tiene que hacer: sigue en su sitio, pero no suma ni bloquea.';
+
+/** La marca de despriorizado se cambia en el propio entregable solo si no le viene de un ancestro ni de sus hijos. */
+const despriorizadoPorOtros = (info) => info.motivoDespriorizado === 'heredado' || info.motivoDespriorizado === 'hijos';
 
 const alPulsarEnter = (evento) => {
   if (evento.key === 'Enter') evento.target.blur();
@@ -47,11 +58,21 @@ function controles(id, prefijo, { estado, acciones }) {
         class: 'casilla-hecho',
         type: 'checkbox',
         checked: info.hecho,
-        disabled: info.motivoHecho === 'heredado' || info.motivoHecho === 'hijos',
-        title: MOTIVO_DE_HECHO[info.motivoHecho] ?? 'Marcar como hecho',
+        disabled: info.despriorizado || info.motivoHecho === 'heredado' || info.motivoHecho === 'hijos',
+        title: info.despriorizado ? 'Está despriorizado: no cuenta como hecho ni como pendiente.' : (MOTIVO_DE_HECHO[info.motivoHecho] ?? 'Marcar como hecho'),
         'aria-label': 'Hecho',
         dataset: foco('hecho'),
         onchange: (evento) => acciones.actualizar(id, { hecho: evento.target.checked }),
+      }),
+
+    despriorizado: () =>
+      h('input', {
+        type: 'checkbox',
+        checked: info.despriorizado,
+        disabled: despriorizadoPorOtros(info),
+        'aria-label': 'Despriorizado',
+        dataset: foco('despriorizado'),
+        onchange: (evento) => acciones.actualizar(id, { despriorizado: evento.target.checked }),
       }),
 
     criticidad: () => {
@@ -130,11 +151,13 @@ function controles(id, prefijo, { estado, acciones }) {
     suma: () => [
       h('span', { class: 'suma' }, textoSuma(info.suma)),
       info.suma.hechos > 0 && h('span', { class: 'suma-hechos' }, ` · ${formatoDias(info.suma.hechos)} hechos`),
+      info.suma.despriorizados > 0 && h('span', { class: 'suma-hechos' }, ` · ${formatoDias(info.suma.despriorizados)} despriorizados`),
     ],
   };
 }
 
-function botonDeFila(texto, titulo, alPulsar, deshabilitado = false) {
+/** `pulsado`: solo para los botones que ponen y quitan algo; dice si ahora está puesto. */
+function botonDeFila(texto, titulo, alPulsar, deshabilitado = false, pulsado = undefined) {
   return h(
     'button',
     {
@@ -142,6 +165,7 @@ function botonDeFila(texto, titulo, alPulsar, deshabilitado = false) {
       class: 'boton-fila',
       title: titulo,
       'aria-label': titulo,
+      'aria-pressed': pulsado === undefined ? undefined : String(pulsado),
       disabled: deshabilitado,
       onclick: (evento) => {
         evento.stopPropagation();
@@ -163,6 +187,7 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
   const hermanos = indice.hijos.get(e.padre);
   const bloqueos = [...info.bloqueadoPor, ...info.bloqueoHeredado].map((d) => nombreDe(indice.porId.get(d)));
   const ruta = enLista ? rutaDe(indice, id).join(' › ') : '';
+  const fecha = fechaQueMostrar(e, info, estado.ahora);
   const alternador = info.esHoja
     ? h('span', { class: 'alternar' })
     : h(
@@ -189,6 +214,7 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
         info.esHoja ? 'hoja' : 'rama',
         info.profundidad === 0 && !enLista && 'raiz',
         info.hecho && 'hecho',
+        info.despriorizado && 'despriorizado',
         !estado.filtrado.coincidencias.has(id) && 'contexto',
         estado.seleccion === id && 'seleccionada',
       ],
@@ -204,10 +230,18 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
         { class: 'celda-nombre', style: { '--nivel': enLista ? '0' : String(info.profundidad) } },
         !enLista && alternador,
         c.hecho(),
-        c.nombre(),
+        // La fecha va en una segunda línea, debajo del nombre, para no quitarle sitio.
+        h(
+          'div',
+          { class: 'nombre-y-fecha' },
+          c.nombre(),
+          fecha && h('span', { class: ['fecha-de-fila', fecha.vencida && 'vencida'], title: fecha.titulo }, fecha.vencida ? `${fecha.corta} · ya pasó` : fecha.corta),
+        ),
         ruta && h('span', { class: 'ruta-en-lista', title: ruta }, ruta),
         info.bloqueado && h('span', { class: 'marca bloqueado', title: `Espera a: ${bloqueos.join(', ')}` }, 'bloqueado'),
-        e.nota.trim() && h('span', { class: 'marca con-nota', title: `Nota: ${e.nota.trim()}`, 'aria-label': 'Tiene nota' }, '✎'),
+        info.despriorizado && h('span', { class: 'marca despriorizado', title: MOTIVO_DE_DESPRIORIZADO[info.motivoDespriorizado] ?? QUE_ES_DESPRIORIZAR }, 'despriorizado'),
+        e.nota.trim() &&
+          h('button', { type: 'button', class: 'marca con-nota', title: `Nota: ${resumenDeNota(e.nota)}`, 'aria-label': 'Abrir la nota', onclick: () => acciones.abrirNota(id) }, '✎'),
       ),
     ),
     h('td', { class: 'c-criticidad' }, c.criticidad()),
@@ -223,6 +257,13 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
       // En la lista el orden lo pone la regla, no la posición entre hermanos.
       !enLista && botonDeFila('↑', 'Subir entre sus hermanos', () => acciones.mover(id, -1), hermanos[0] === id),
       !enLista && botonDeFila('↓', 'Bajar entre sus hermanos', () => acciones.mover(id, 1), hermanos.at(-1) === id),
+      botonDeFila(
+        '⊘',
+        MOTIVO_DE_DESPRIORIZADO[info.motivoDespriorizado] ?? (info.despriorizado ? 'Quitar el despriorizado: vuelve a contar' : `Despriorizar. ${QUE_ES_DESPRIORIZAR}`),
+        () => acciones.actualizar(id, { despriorizado: !e.despriorizado }),
+        despriorizadoPorOtros(info),
+        info.despriorizado,
+      ),
       botonDeFila('✕', 'Eliminar', () => acciones.eliminar(id)),
     ),
   );
@@ -299,6 +340,61 @@ function textoDeOrigen(indice, e, info) {
   const de = nombreDe(indice.porId.get(origenDeCriticidad(indice, e.id, valor)));
   const cede = e.criticidad ? `La propia (${ETIQUETAS[e.criticidad]}) es más baja, así que manda la heredada de «${de}».` : `Heredada de «${de}».`;
   return `${cede} ${DEFINICION_CRITICIDAD[valor]}`;
+}
+
+/** La fecha tentativa de finalización: un día y una de las horas que se ofrecen. */
+function campoDeFecha(id, { estado, acciones }) {
+  const { indice, porId } = estado.derivados;
+  const entregable = indice.porId.get(id);
+  const fecha = fechaQueMostrar(entregable, porId.get(id), estado.ahora);
+  const partes = fecha ? partesDeFecha(entregable.fechaTentativa) : null;
+  const hora = partes?.hora ?? HORA_POR_DEFECTO;
+
+  return campo(
+    'Fecha tentativa de finalización',
+    h(
+      'div',
+      { class: 'fecha-campos' },
+      h('input', {
+        class: 'fecha-dia',
+        type: 'date',
+        value: partes?.dia ?? '',
+        'aria-label': 'Día',
+        dataset: { foco: `detalle:${id}:fecha` },
+        onchange: (evento) => acciones.actualizar(id, { fechaTentativa: evento.target.value ? componerFecha(evento.target.value, hora) : null }),
+      }),
+      h(
+        'select',
+        {
+          class: 'fecha-hora',
+          'aria-label': 'Hora',
+          title: partes ? 'Hora' : 'Elige antes el día',
+          disabled: !partes,
+          dataset: { foco: `detalle:${id}:hora` },
+          onchange: (evento) => acciones.actualizar(id, { fechaTentativa: componerFecha(partes.dia, Number(evento.target.value)) }),
+        },
+        HORAS.map((opcion) => h('option', { value: String(opcion), selected: opcion === hora }, ETIQUETA_DE_HORA[opcion])),
+      ),
+      partes && h('button', { type: 'button', class: 'boton-fila', title: 'Quitar la fecha', 'aria-label': 'Quitar la fecha', onclick: () => acciones.actualizar(id, { fechaTentativa: null }) }, '✕'),
+    ),
+    fecha
+      ? [`Para el ${fecha.larga}.`, fecha.vencida && ' ', fecha.vencida && h('span', { class: 'marca fecha vencida' }, 'ya pasó')]
+      : `Sin fecha. Al elegir el día queda a las ${ETIQUETA_DE_HORA[HORA_POR_DEFECTO]}; se puede cambiar a las ${ETIQUETA_DE_HORA[HORAS[0]]} o a las ${ETIQUETA_DE_HORA[HORAS[1]]}.`,
+  );
+}
+
+/** La nota, como queda con su formato. Se escribe en un diálogo aparte, donde cabe una nota larga. */
+function campoDeNota(id, { estado, acciones }) {
+  const { nota } = estado.derivados.indice.porId.get(id);
+  const hayNota = nota.trim() !== '';
+  return campo(
+    'Nota',
+    [
+      hayNota && h('div', { class: 'nota-lectura', title: 'Doble clic para editarla', ondblclick: () => acciones.abrirNota(id) }, notaConFormato(nota)),
+      h('button', { type: 'button', class: 'enlace', dataset: { foco: `detalle:${id}:nota` }, onclick: () => acciones.abrirNota(id) }, hayNota ? 'Editar la nota' : 'Agregar una nota'),
+    ],
+    !hayNota && 'Tu ayuda memoria. Puede ser larga y admite negrita y viñetas.',
+  );
 }
 
 /** Las personas asignadas al entregable, con lo necesario para asignar y quitar. */
@@ -388,12 +484,18 @@ function campoDeCamino(id, { estado, acciones }) {
   );
 }
 
+/** Cómo va una dependencia: solo bloquea mientras sigue pendiente. */
+function estadoDeDependencia(info) {
+  if (info.despriorizado) return h('span', { class: 'dependencia-estado despriorizada', title: 'Ya no se tiene que hacer, así que no bloquea.' }, 'despriorizado');
+  return h('span', { class: ['dependencia-estado', info.hecho ? 'hecha' : 'pendiente'] }, info.hecho ? '✓ hecho' : 'pendiente');
+}
+
 function pintarDetalle(detalle, contexto) {
   const { estado, acciones } = contexto;
   const { indice, porId } = estado.derivados;
   const id = estado.seleccion;
   if (!id || !indice.porId.has(id)) {
-    pintarEn(detalle, h('p', { class: 'vacio' }, 'Selecciona un entregable para ver su nota, sus dependencias y moverlo a otro padre.'));
+    pintarEn(detalle, h('p', { class: 'vacio' }, 'Selecciona un entregable para ver su fecha, su nota, sus dependencias y moverlo a otro padre.'));
     return;
   }
 
@@ -411,6 +513,12 @@ function pintarDetalle(detalle, contexto) {
     h('p', { class: 'detalle-ruta' }, h('span', { class: 'detalle-tipo' }, tipo), ruta.length > 0 && ` · ${ruta.join(' › ')}`),
     campo('Nombre', c.nombre()),
     h('label', { class: 'campo-en-linea' }, c.hecho(), 'Hecho', MOTIVO_DE_HECHO[info.motivoHecho] && h('span', { class: 'ayuda' }, ` — ${MOTIVO_DE_HECHO[info.motivoHecho]}`)),
+    h(
+      'div',
+      { class: 'campo' },
+      h('label', { class: 'campo-en-linea junto-a-su-ayuda' }, c.despriorizado(), 'Despriorizado'),
+      h('p', { class: 'ayuda' }, MOTIVO_DE_DESPRIORIZADO[info.motivoDespriorizado] ?? QUE_ES_DESPRIORIZAR),
+    ),
     campo('Criticidad', c.criticidad(), textoDeOrigen(indice, e, info)),
     campo('Urgencia', c.urgencia(), e.urgencia ? DEFINICION_URGENCIA[e.urgencia] : 'Sin definir. No se hereda.'),
     campo(
@@ -419,20 +527,9 @@ function pintarDetalle(detalle, contexto) {
       info.esHoja ? 'Días de esfuerzo. Sin estimado, la hoja cuenta como no definida y no suma.' : 'Aproximado u objetivo deseable. No entra en la suma.',
     ),
     !info.esHoja && campo('Suma de lo que cuelga', h('div', { class: 'celda-suma' }, c.suma(), c.incompleto())),
+    campoDeFecha(id, contexto),
     campoDePersonas(id, contexto),
-    campo(
-      'Nota',
-      // El texto va como `value` y no como contenido: una vez que se ha escrito en el
-      // campo, el navegador deja de mostrar el contenido y la nota de otro entregable no aparecería.
-      h('textarea', {
-        class: 'nota',
-        rows: '4',
-        value: e.nota,
-        dataset: { foco: `detalle:${id}:nota` },
-        oninput: (evento) => acciones.actualizar(id, { nota: evento.target.value }, { silencioso: true }),
-        onchange: acciones.repintar,
-      }),
-    ),
+    campoDeNota(id, contexto),
     campo(
       'Depende de',
       [
@@ -443,7 +540,7 @@ function pintarDetalle(detalle, contexto) {
             e.dependeDe.map((d) =>
               h(
                 'li',
-                h('span', { class: ['dependencia-estado', porId.get(d).hecho ? 'hecha' : 'pendiente'] }, porId.get(d).hecho ? '✓ hecho' : 'pendiente'),
+                estadoDeDependencia(porId.get(d)),
                 h('span', { class: 'dependencia-nombre', title: conRuta(d) }, nombreDe(indice.porId.get(d))),
                 h('button', {
                   type: 'button',
@@ -469,7 +566,7 @@ function pintarDetalle(detalle, contexto) {
       ],
       info.bloqueoHeredado.length > 0
         ? `Bloqueado también por lo que esperan sus ancestros: ${info.bloqueoHeredado.map((d) => nombreDe(indice.porId.get(d))).join(', ')}.`
-        : 'Lo que tiene que estar hecho antes. Mientras no lo esté, este entregable y lo que cuelga de él quedan bloqueados.',
+        : 'Lo que tiene que estar hecho antes. Mientras siga pendiente, este entregable y lo que cuelga de él quedan bloqueados.',
     ),
     dependientes.length > 0 &&
       campo('Bloquea a', h('ul', { class: 'dependencias' }, dependientes.map((otro) => h('li', h('span', { class: 'dependencia-nombre', title: conRuta(otro.id) }, nombreDe(otro)))))),

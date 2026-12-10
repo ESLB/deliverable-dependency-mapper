@@ -54,6 +54,20 @@ test('camino: lo hecho no cuenta, ni como entregable ni como dependencia', () =>
   });
 });
 
+test('camino: lo despriorizado tampoco cuenta, ni como entregable ni como dependencia', () => {
+  const lista = [
+    { id: 'previo', dias: 4, despriorizado: true },
+    { id: 'rama', dependeDe: ['previo'] },
+    { id: 'a', padre: 'rama', dias: 2 },
+    { id: 'b', padre: 'rama', dias: 8, despriorizado: true, dependeDe: ['a'] },
+  ];
+  assert.deepEqual(camino(lista, 'rama'), {
+    todo: { dias: 2, hojas: 1, sinEstimar: 0, incompletas: 0, ajenas: 0 },
+    cadena: { dias: 2, sinEstimar: 0, pasos: ['a'] },
+  });
+  assert.deepEqual(camino(lista, 'b').cadena.pasos, []);
+});
+
 test('camino: una hoja hereda lo que esperan sus ancestros', () => {
   const lista = [
     { id: 'previo', dias: 1 },

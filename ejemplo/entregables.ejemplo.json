@@ -7,14 +7,15 @@
     { "id": "marta", "nombre": "Marta" }
   ],
   "entregables": [
-    { "id": "web", "padre": null, "nombre": "Renovación del sitio web", "criticidad": "alta", "urgencia": "media", "dias": 30, "desgloseIncompleto": true, "nota": "Datos inventados para probar la herramienta." },
+    { "id": "web", "padre": null, "nombre": "Renovación del sitio web", "criticidad": "alta", "urgencia": "media", "dias": 30, "fechaTentativa": "2027-03-31T18:00", "desgloseIncompleto": true, "nota": "Datos inventados para probar la herramienta." },
     { "id": "web-contenido", "padre": "web", "nombre": "Contenido", "urgencia": "media", "asignados": ["marta"] },
-    { "id": "web-textos", "padre": "web-contenido", "nombre": "Reescribir los textos de las páginas principales", "urgencia": "media", "dias": 6, "asignados": ["marta"] },
+    { "id": "web-textos", "padre": "web-contenido", "nombre": "Reescribir los textos de las páginas principales", "urgencia": "media", "dias": 6, "fechaTentativa": "2027-01-15T14:00", "asignados": ["marta"] },
     { "id": "web-fotos", "padre": "web-contenido", "nombre": "Sesión de fotos del equipo", "urgencia": "baja", "dias": 2, "hecho": true, "asignados": ["luis"] },
+    { "id": "web-video", "padre": "web-contenido", "nombre": "Vídeo de presentación", "urgencia": "baja", "dias": 5, "despriorizado": true, "nota": "Se cayó del alcance: este año no hay presupuesto." },
     { "id": "web-diseno", "padre": "web", "nombre": "Diseño", "urgencia": "alta" },
-    { "id": "web-maqueta", "padre": "web-diseno", "nombre": "Maqueta de la portada", "urgencia": "alta", "dias": 4, "asignados": ["ana"] },
+    { "id": "web-maqueta", "padre": "web-diseno", "nombre": "Maqueta de la portada", "urgencia": "alta", "dias": 4, "fechaTentativa": "2027-01-08T09:00", "asignados": ["ana"] },
     { "id": "web-estilos", "padre": "web-diseno", "nombre": "Guía de estilos", "urgencia": "media", "dependeDe": ["web-maqueta"], "asignados": ["ana", "luis"] },
-    { "id": "web-publicacion", "padre": "web", "nombre": "Publicación", "urgencia": "baja", "dias": 3, "dependeDe": ["web-contenido", "web-diseno"], "nota": "Incluye la redirección de las direcciones antiguas." },
+    { "id": "web-publicacion", "padre": "web", "nombre": "Publicación", "urgencia": "baja", "dias": 3, "dependeDe": ["web-contenido", "web-diseno"], "nota": "**Antes de publicar:**\n- Redirigir las direcciones antiguas.\n- Avisar a soporte:\n  - con **dos días** de margen.\n\nSe publica fuera del horario de oficina." },
 
     { "id": "mudanza", "padre": null, "nombre": "Mudanza de oficina", "criticidad": "media", "urgencia": "baja", "dias": 15 },
     { "id": "mudanza-inventario", "padre": "mudanza", "nombre": "Inventario de equipos", "urgencia": "baja", "dias": 2, "asignados": ["luis"] },

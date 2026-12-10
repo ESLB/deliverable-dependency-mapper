@@ -17,9 +17,9 @@ test('el archivo de ejemplo es válido', async () => {
 
 test('sumas: cada rama suma sus hojas pendientes y cuenta las no definidas', async () => {
   const { porId } = derivar((await ejemplo()).entregables);
-  assert.deepEqual(porId.get('web').suma, { confirmados: 13, noDefinidas: 1, incompletas: 1, hechos: 2 });
-  assert.deepEqual(porId.get('web-contenido').suma, { confirmados: 6, noDefinidas: 0, incompletas: 0, hechos: 2 });
-  assert.deepEqual(porId.get('mudanza').suma, { confirmados: 6, noDefinidas: 1, incompletas: 0, hechos: 0 });
+  assert.deepEqual(porId.get('web').suma, { confirmados: 13, noDefinidas: 1, incompletas: 1, hechos: 2, despriorizados: 5 });
+  assert.deepEqual(porId.get('web-contenido').suma, { confirmados: 6, noDefinidas: 0, incompletas: 0, hechos: 2, despriorizados: 5 });
+  assert.deepEqual(porId.get('mudanza').suma, { confirmados: 6, noDefinidas: 1, incompletas: 0, hechos: 0, despriorizados: 0 });
   assert.equal(textoSuma(porId.get('web').suma), '13 d confirmados + 1 hoja no definida');
 });
 
@@ -34,8 +34,8 @@ test('sumas: los días de un padre son un objetivo y no se suman', () => {
 
 test('resumen: total y solo criticidad Alta', async () => {
   const { resumen } = derivar((await ejemplo()).entregables);
-  assert.deepEqual(resumen.total, { confirmados: 19, noDefinidas: 3, incompletas: 1, hechos: 2 });
-  assert.deepEqual(resumen.alta, { confirmados: 14, noDefinidas: 2, incompletas: 1, hechos: 2 });
+  assert.deepEqual(resumen.total, { confirmados: 19, noDefinidas: 3, incompletas: 1, hechos: 2, despriorizados: 5 });
+  assert.deepEqual(resumen.alta, { confirmados: 14, noDefinidas: 2, incompletas: 1, hechos: 2, despriorizados: 5 });
 });
 
 test('criticidad efectiva: se hereda hacia abajo y un hijo puede subirla', async () => {
@@ -57,8 +57,63 @@ test('hecho: marcar una rama cubre su subárbol y lo saca de lo pendiente', () =
   const { porId, resumen } = derivar(lista);
   assert.equal(porId.get('a1').motivoHecho, 'heredado');
   assert.equal(porId.get('a2').hecho, true);
-  assert.deepEqual(porId.get('r').suma, { confirmados: 1, noDefinidas: 0, incompletas: 0, hechos: 4 });
-  assert.deepEqual(resumen.total, { confirmados: 1, noDefinidas: 0, incompletas: 0, hechos: 4 });
+  assert.deepEqual(porId.get('r').suma, { confirmados: 1, noDefinidas: 0, incompletas: 0, hechos: 4, despriorizados: 0 });
+  assert.deepEqual(resumen.total, { confirmados: 1, noDefinidas: 0, incompletas: 0, hechos: 4, despriorizados: 0 });
+});
+
+test('despriorizado: una hoja sale de las sumas, no cuenta como no definida y sigue en su sitio', () => {
+  const lista = [
+    { id: 'r' },
+    { id: 'a', padre: 'r', dias: 4, despriorizado: true },
+    { id: 'b', padre: 'r', despriorizado: true },
+    { id: 'c', padre: 'r', dias: 1 },
+  ].map(completar);
+  const { indice, porId, resumen } = derivar(lista);
+  assert.deepEqual(indice.hijos.get('r'), ['a', 'b', 'c']);
+  assert.equal(porId.get('a').despriorizado, true);
+  assert.equal(porId.get('a').motivoDespriorizado, 'propio');
+  assert.equal(porId.get('a').hecho, false, 'despriorizado no es hecho');
+  assert.equal(porId.get('a').pendiente, false);
+  assert.deepEqual(porId.get('r').suma, { confirmados: 1, noDefinidas: 0, incompletas: 0, hechos: 0, despriorizados: 4 });
+  assert.deepEqual(resumen.total, { confirmados: 1, noDefinidas: 0, incompletas: 0, hechos: 0, despriorizados: 4 });
+  assert.equal(porId.get('r').pendiente, true);
+});
+
+test('despriorizado: marcar una rama cubre su subárbol, también lo que ya estaba hecho', () => {
+  const lista = [
+    { id: 'r', despriorizado: true, desgloseIncompleto: true },
+    { id: 'a', padre: 'r', dias: 4 },
+    { id: 'b', padre: 'r', dias: 2, hecho: true },
+    { id: 'c', padre: 'r' },
+    { id: 'otra', dias: 1 },
+  ].map(completar);
+  const { porId, resumen } = derivar(lista);
+  assert.equal(porId.get('a').motivoDespriorizado, 'heredado');
+  assert.equal(porId.get('b').hecho, false);
+  assert.deepEqual(porId.get('r').suma, { confirmados: 0, noDefinidas: 0, incompletas: 0, hechos: 0, despriorizados: 6 });
+  assert.deepEqual(resumen.total, { confirmados: 1, noDefinidas: 0, incompletas: 0, hechos: 0, despriorizados: 6 });
+});
+
+test('despriorizado: una rama queda hecha con sus hijos hechos sin contar los despriorizados, y despriorizada si lo están todos', () => {
+  const lista = (hijos) => [{ id: 'r' }, ...hijos.map((hijo) => ({ padre: 'r', dias: 1, ...hijo }))].map(completar);
+  const rama = (hijos) => derivar(lista(hijos)).porId.get('r');
+  assert.equal(rama([{ id: 'a', hecho: true }, { id: 'b', despriorizado: true }]).motivoHecho, 'hijos');
+  assert.equal(rama([{ id: 'a' }, { id: 'b', despriorizado: true }]).pendiente, true);
+  assert.equal(rama([{ id: 'a', despriorizado: true }, { id: 'b', despriorizado: true }]).motivoDespriorizado, 'hijos');
+});
+
+test('despriorizado: una dependencia despriorizada deja de bloquear', () => {
+  const lista = (despriorizado) =>
+    [
+      { id: 'previo', dias: 1, despriorizado },
+      { id: 'hoja', dias: 2, dependeDe: ['previo'] },
+    ].map(completar);
+  assert.equal(derivar(lista(false)).porId.get('hoja').bloqueado, true);
+  const { porId } = derivar(lista(true));
+  assert.equal(porId.get('hoja').bloqueado, false);
+  assert.deepEqual(porId.get('hoja').bloqueadoPor, []);
+  assert.deepEqual(porId.get('previo').bloquea, []);
+  assert.deepEqual([...filtrar(derivar(lista(true)), { filtro: 'para-empezar' }).coincidencias], ['hoja'], 'lo despriorizado tampoco está para empezar');
 });
 
 test('hecho: una rama queda hecha cuando lo están todos sus hijos, salvo desglose incompleto', () => {
@@ -107,7 +162,7 @@ test('filtros: criticidad Alta y por definir, con los ancestros como contexto', 
   const derivados = derivar((await ejemplo()).entregables);
 
   const todos = filtrar(derivados, { filtro: 'todos' });
-  assert.equal(todos.visibles.size, 15);
+  assert.equal(todos.visibles.size, 16);
 
   const alta = filtrar(derivados, { filtro: 'alta' });
   assert.ok(alta.coincidencias.has('mudanza-red-cableado'));
@@ -119,9 +174,10 @@ test('filtros: criticidad Alta y por definir, con los ancestros como contexto', 
   assert.deepEqual([...porDefinir.coincidencias].sort(), ['boletin', 'mudanza-red-cableado', 'web', 'web-estilos']);
   assert.ok(porDefinir.visibles.has('mudanza-red'));
 
-  const sinHechos = filtrar(derivados, { filtro: 'todos', ocultarHechos: true });
-  assert.ok(!sinHechos.visibles.has('web-fotos'));
-  assert.equal(sinHechos.visibles.size, 14);
+  const pendientes = filtrar(derivados, { filtro: 'todos', soloPendientes: true });
+  assert.ok(!pendientes.visibles.has('web-fotos'), 'está hecha');
+  assert.ok(!pendientes.visibles.has('web-video'), 'está despriorizada');
+  assert.equal(pendientes.visibles.size, 14);
 });
 
 test('filtros: «para empezar» deja las hojas pendientes que no esperan a nada', async () => {
@@ -169,17 +225,17 @@ test('búsqueda: por nombre, sin distinguir mayúsculas ni tildes, y todas las p
   assert.deepEqual([...buscar('  guia   estilos ').coincidencias], ['web-estilos']);
   assert.deepEqual([...buscar('estilos guía').coincidencias], ['web-estilos'], 'el orden de las palabras no importa');
   assert.equal(buscar('guía mudanza').coincidencias.size, 0, 'tienen que estar todas las palabras');
-  assert.equal(buscar('   ').visibles.size, 15, 'una búsqueda vacía no filtra');
+  assert.equal(buscar('   ').visibles.size, 16, 'una búsqueda vacía no filtra');
 
   const { visibles } = buscar('cableado');
   assert.deepEqual([...visibles].sort(), ['mudanza', 'mudanza-red', 'mudanza-red-cableado'], 'con sus ancestros como contexto');
 });
 
-test('búsqueda: se suma al filtro y a ocultar hechos', async () => {
+test('búsqueda: se suma al filtro y a «solo pendientes»', async () => {
   const derivados = derivar((await ejemplo()).entregables);
   assert.deepEqual([...filtrar(derivados, { filtro: 'para-empezar', busqueda: 'equipo' }).coincidencias], ['mudanza-inventario']);
   assert.deepEqual([...filtrar(derivados, { busqueda: 'equipo' }).coincidencias].sort(), ['mudanza-inventario', 'web-fotos']);
-  assert.deepEqual([...filtrar(derivados, { busqueda: 'equipo', ocultarHechos: true }).coincidencias], ['mudanza-inventario']);
+  assert.deepEqual([...filtrar(derivados, { busqueda: 'equipo', soloPendientes: true }).coincidencias], ['mudanza-inventario']);
 });
 
 test('hayFiltro: hay algo puesto con un filtro o con una búsqueda que no esté vacía', () => {
@@ -210,7 +266,7 @@ test('filtros: por persona cuenta solo a quien está asignado al propio entregab
   assert.equal(hayFiltro({ persona: 'ana' }), true);
 });
 
-test('markdown: exporta resumen y árbol con casillas, herencia, sumas, dependencias, personas y notas', async () => {
+test('markdown: exporta resumen y árbol con casillas, herencia, sumas, dependencias, personas, fechas y notas', async () => {
   const { entregables, personas } = await ejemplo();
   const md = exportarMarkdown(entregables, { personas });
   assert.match(md, /^# Entregables\n/);
@@ -218,7 +274,7 @@ test('markdown: exporta resumen y árbol con casillas, herencia, sumas, dependen
   assert.match(md, /\| Criticidad Alta \| 14 d \| 2 \| 1 \|/);
   assert.ok(
     md.includes(
-      '- [ ] **Renovación del sitio web** — criticidad Alta · urgencia Media · objetivo 30 d · suma: 13 d confirmados + 1 hoja no definida · desglose incompleto',
+      '- [ ] **Renovación del sitio web** — criticidad Alta · urgencia Media · fecha tentativa 31 mar 2027 6pm · objetivo 30 d · suma: 13 d confirmados + 1 hoja no definida · desglose incompleto',
     ),
   );
   assert.ok(md.includes('  > Datos inventados para probar la herramienta.'));
@@ -227,6 +283,28 @@ test('markdown: exporta resumen y árbol con casillas, herencia, sumas, dependen
   assert.ok(md.includes('  - [ ] **Contenido** — criticidad Alta (heredada) · urgencia Media · suma: 6 d confirmados · personas: Marta'));
   assert.ok(exportarMarkdown(entregables).includes('· personas: ana, luis'), 'sin la lista de personas escribe sus ids');
   assert.ok(md.includes('- [ ] Boletín interno — criticidad Baja · urgencia Baja · sin estimar'));
+  assert.ok(md.includes('    - [ ] Maqueta de la portada — criticidad Alta (heredada) · urgencia Alta · fecha tentativa 8 ene 2027 9am · 4 d · personas: Ana'));
+  assert.ok(md.includes('    - [ ] ~~Vídeo de presentación~~ — despriorizado · criticidad Alta (heredada) · urgencia Baja · 5 d'), 'lo despriorizado va tachado');
+});
+
+test('markdown: la nota conserva la negrita y las viñetas, y escapa lo demás', async () => {
+  const { entregables } = await ejemplo();
+  const md = exportarMarkdown(entregables);
+  assert.ok(
+    md.includes(
+      [
+        '    > **Antes de publicar:**',
+        '    >',
+        '    > - Redirigir las direcciones antiguas.',
+        '    > - Avisar a soporte:',
+        '    >   - con **dos días** de margen.',
+        '    >',
+        '    > Se publica fuera del horario de oficina.',
+      ].join('\n'),
+    ),
+  );
+  const suelta = exportarMarkdown([completar({ id: 'a', nombre: 'A', nota: 'Un *asterisco* suelto y **negrita [1]**' })]);
+  assert.ok(suelta.includes('  > Un \\*asterisco\\* suelto y **negrita \\[1\\]**'));
 });
 
 test('markdown: árbol vacío y caracteres especiales', () => {

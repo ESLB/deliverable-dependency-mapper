@@ -56,6 +56,10 @@ test('validar: detecta estructura y campos incorrectos', () => {
   assert.match(con({ dias: -1 })[0], /dias/);
   assert.match(con({ dias: '3' })[0], /dias/);
   assert.match(con({ hecho: 'sí' })[0], /hecho/);
+  assert.match(con({ despriorizado: 1 })[0], /despriorizado/);
+  assert.match(con({ fechaTentativa: '2026-12-15' })[0], /fechaTentativa/);
+  assert.match(con({ fechaTentativa: '2026-12-15T10:00' })[0], /fechaTentativa/, 'solo valen las 9, las 14 y las 18');
+  assert.deepEqual(con({ fechaTentativa: '2026-12-15T14:00' }), []);
   assert.match(con({ nombre: 7 })[0], /nombre/);
 });
 
@@ -98,8 +102,10 @@ test('normalizar: rellena los campos opcionales omitidos', () => {
     criticidad: null,
     urgencia: null,
     dias: null,
+    fechaTentativa: null,
     desgloseIncompleto: false,
     hecho: false,
+    despriorizado: false,
     nota: '',
     dependeDe: [],
     asignados: [],
