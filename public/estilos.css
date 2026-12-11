@@ -214,7 +214,7 @@ button.marca { border: 0; cursor: pointer; }
    texto tal cual: tiñe la superficie, y el nombre va con la tinta de siempre.
    `--tag` es ese color y lo pone la página en la fila, la tarjeta o la marca. */
 .marca.tag { display: inline-flex; align-items: center; gap: 5px; max-width: 120px; color: var(--tinta); background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tag) 55%, var(--linea-fuerte)); }
-.marca.tag::before, .tag-de-fila::before, .tag-muestra { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--tag); }
+.marca.tag::before, .tag-muestra { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--tag); }
 .tag-texto { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 button.marca:hover:not(:disabled) { background: var(--linea); color: var(--tinta); }
 
@@ -338,7 +338,6 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 1
 .fecha-de-fila > span + span { white-space: nowrap; }
 .fecha-de-fila:is(.vencida, .no-llega) { color: var(--alta); font-weight: 600; }
 .fecha-de-fila.justo { color: var(--aviso); font-weight: 600; }
-.tag-de-fila { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; font-weight: 600; }
 .paralelo-de-fila { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--dependencia); }
 .paralelo-de-fila.en-fila { color: var(--tinta-2); font-style: italic; }
 

@@ -222,11 +222,6 @@ export function chipDeTag(tag) {
   return h('span', { class: 'marca tag', title: `Tag: ${tag.nombre}`, style: { '--tag': tag.color } }, h('span', { class: 'tag-texto' }, tag.nombre));
 }
 
-/** Lo mismo en una línea de texto, para ir debajo del nombre en la fila sin quitarle sitio. */
-export function lineaDeTag(tag) {
-  return h('span', { class: 'tag-de-fila', title: `Tag: ${tag.nombre}`, style: { '--tag': tag.color } }, h('span', { class: 'tag-texto' }, tag.nombre));
-}
-
 /** "AM" para «Ana María», "Lu" para «Luis». */
 export function inicialesDe(nombre) {
   const palabras = nombre.trim().split(/\s+/).filter(Boolean);

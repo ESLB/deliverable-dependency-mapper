@@ -65,9 +65,9 @@ El botón **Tags** abre la lista de tags: cada uno tiene un nombre y un color, y
 se pueden agregar, cambiar y eliminar. El color se elige en una paleta de
 cuadrados con colores predefinidos; el último cuadrado deja elegir cualquier
 otro. En el detalle de un entregable se elige
-su tag; su fila en Gestión y su tarjeta en el Mapa toman ese color, y el nombre
-del tag va debajo del nombre del entregable. Sirven para organizar a la vista:
-no cuentan en nada.
+su tag; su fila en Gestión y su tarjeta en el Mapa toman ese color. El nombre
+del tag no se repite en la fila: se ve en el detalle. Sirven para organizar a
+la vista: no cuentan en nada.
 
 El botón **Repaso** abre la lista de las hojas pendientes, de la fecha más
 cercana a la más lejana, para poner al día cuánto le falta a cada una. Intro da

@@ -9,7 +9,7 @@ import { DEFINICION_CRITICIDAD, DEFINICION_URGENCIA, ETIQUETAS, NIVELES, estimac
 import { formatoDias, textoSuma } from '/lib/sumas.js';
 import { ordenarTags } from '/lib/tags.js';
 import { h, pintarEn } from './dom.js';
-import { QUE_ES_PRIVADA, caminoQueMostrar, chipsDePersonas, clasesDeCriticidad, diasEscritos, duracionQueMostrar, fechaQueMostrar, lineaDeFecha, lineaDeTag, nombreDe, notaConFormato, origenDeCriticidad, resumenDeNota, rutaDe, textoDeCadena, textoDeRevision, textoDeSolape, textoDeTodo, tituloDeCriticidad } from './piezas.js';
+import { QUE_ES_PRIVADA, caminoQueMostrar, chipsDePersonas, clasesDeCriticidad, diasEscritos, duracionQueMostrar, fechaQueMostrar, lineaDeFecha, nombreDe, notaConFormato, origenDeCriticidad, resumenDeNota, rutaDe, textoDeCadena, textoDeRevision, textoDeSolape, textoDeTodo, tituloDeCriticidad } from './piezas.js';
 
 const DE_MAYOR_A_MENOR = [...NIVELES].reverse();
 
@@ -277,7 +277,7 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
         estado.seleccion === id && 'seleccionada',
         tag && 'con-tag',
       ],
-      // La fila toma el color de su tag (ver `.fila.con-tag` en estilos.css).
+      // La fila toma el color de su tag (ver `.fila.con-tag` en estilos.css). El nombre del tag no se repite en ella: está en el detalle.
       style: tag && { '--tag': tag.color },
       dataset: { id },
       onclick: () => acciones.seleccionar(id),
@@ -291,16 +291,15 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
         { class: 'celda-nombre', style: { '--nivel': enLista ? '0' : String(info.profundidad) } },
         !enLista && alternador,
         c.hecho(),
-        // El tag, la fecha y lo paralelizable van en una segunda línea, debajo del nombre, para no quitarle sitio.
+        // La fecha y lo paralelizable van en una segunda línea, debajo del nombre, para no quitarle sitio.
         h(
           'div',
           { class: 'nombre-y-fecha' },
           c.nombre(),
-          (tag || fecha || marcadoParalelo) &&
+          (fecha || marcadoParalelo) &&
             h(
               'span',
               { class: 'bajo-el-nombre' },
-              tag && lineaDeTag(tag),
               fecha && lineaDeFecha(fecha),
               marcadoParalelo &&
                 h(
