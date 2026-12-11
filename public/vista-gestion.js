@@ -15,8 +15,10 @@ const DE_MAYOR_A_MENOR = [...NIVELES].reverse();
 
 const MOTIVO_DE_HECHO = {
   heredado: 'Hecho porque un ancestro está marcado como hecho.',
-  hijos: 'Hecho porque todos sus hijos lo están.',
 };
+
+/** Para la rama a la que ya no le queda nada pendiente debajo: no se da por hecha sola. */
+const QUE_ES_POR_CERRAR = 'Ya no le queda nada pendiente debajo: márcalo como hecho cuando lo des por terminado.';
 
 const MOTIVO_DE_DESPRIORIZADO = {
   heredado: 'Despriorizado porque un ancestro lo está.',
@@ -68,8 +70,8 @@ function controles(id, prefijo, { estado, acciones }) {
         class: 'casilla-hecho',
         type: 'checkbox',
         checked: info.hecho,
-        disabled: info.despriorizado || info.motivoHecho === 'heredado' || info.motivoHecho === 'hijos',
-        title: info.despriorizado ? 'Está despriorizado: no cuenta como hecho ni como pendiente.' : (MOTIVO_DE_HECHO[info.motivoHecho] ?? 'Marcar como hecho'),
+        disabled: info.despriorizado || info.motivoHecho === 'heredado',
+        title: info.despriorizado ? 'Está despriorizado: no cuenta como hecho ni como pendiente.' : (MOTIVO_DE_HECHO[info.motivoHecho] ?? (info.porCerrar ? QUE_ES_POR_CERRAR : 'Marcar como hecho')),
         'aria-label': 'Hecho',
         dataset: foco('hecho'),
         onchange: (evento) => acciones.actualizar(id, { hecho: evento.target.checked }),
@@ -654,7 +656,14 @@ function pintarDetalle(detalle, contexto) {
       ),
     ),
     campo('Nombre', c.nombre()),
-    h('label', { class: 'campo-en-linea' }, c.hecho(), 'Hecho', MOTIVO_DE_HECHO[info.motivoHecho] && h('span', { class: 'ayuda' }, ` — ${MOTIVO_DE_HECHO[info.motivoHecho]}`)),
+    h(
+      'label',
+      { class: 'campo-en-linea' },
+      c.hecho(),
+      'Hecho',
+      MOTIVO_DE_HECHO[info.motivoHecho] && h('span', { class: 'ayuda' }, ` — ${MOTIVO_DE_HECHO[info.motivoHecho]}`),
+      info.porCerrar && h('span', { class: 'ayuda' }, ` — ${QUE_ES_POR_CERRAR}`),
+    ),
     h(
       'div',
       { class: 'campo' },

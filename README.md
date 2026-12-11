@@ -62,7 +62,9 @@ El botón **Personas** abre la lista de personas: agregarlas, cambiarles el
 nombre, eliminarlas y ver cuánto tiene asignado cada una.
 
 El botón **Tags** abre la lista de tags: cada uno tiene un nombre y un color, y
-se pueden agregar, cambiar y eliminar. En el detalle de un entregable se elige
+se pueden agregar, cambiar y eliminar. El color se elige en una paleta de
+cuadrados con colores predefinidos; el último cuadrado deja elegir cualquier
+otro. En el detalle de un entregable se elige
 su tag; su fila en Gestión y su tarjeta en el Mapa toman ese color, y el nombre
 del tag va debajo del nombre del entregable. Sirven para organizar a la vista:
 no cuentan en nada.
@@ -198,7 +200,7 @@ editar y el archivo no se toca.
 | Qué hace falta para terminar un entregable y cuál es su cadena más larga | `lib/camino.js`, función `caminoHasta` |
 | Nombres de persona válidos; qué pasa al renombrar o eliminar; qué cuenta como carga de una persona; cuándo se avisa de una persona repetida en trabajos paralelos | `lib/personas.js` |
 | Qué personas muestra cada entregable | `lib/sumas.js`, función `derivar` |
-| Nombres y colores de tag válidos; qué pasa al cambiar o eliminar un tag; qué colores se proponen para uno nuevo | `lib/tags.js` |
+| Nombres y colores de tag válidos; qué pasa al cambiar o eliminar un tag; qué colores ofrece la paleta y en qué orden se proponen para un tag nuevo | `lib/tags.js`, constante `PALETA` |
 | Cuánto tiñe un tag la fila y la tarjeta | `public/estilos.css`, reglas `.fila.con-tag` y `.nodo.con-tag` |
 | Formato de la exportación | `lib/markdown.js` |
 | Qué dice el resumen en texto para compartir | `lib/resumen.js` |
@@ -216,8 +218,10 @@ Las reglas en vigor:
   ejemplo `34 d confirmados + 3 hojas no definidas`.
 - Lo hecho sale de las sumas. A una hoja hecha no le falta nada, y en «hechos»
   cuenta por su estimación inicial; si se desmarca, vuelve a faltarle lo que le
-  faltaba. Una rama queda hecha si se marca o si todos sus hijos lo están y su
-  desglose no está incompleto.
+  faltaba. Una rama solo queda hecha cuando se marca: aunque todos sus hijos
+  lo estén, sigue pendiente (con 0 d por hacer) y sigue bloqueando a lo que la
+  espera hasta que se da por terminada. Su casilla lo recuerda al pasar por
+  encima.
 - La **duración** es lo que tarda lo pendiente contando lo que se hace a la
   vez; la suma sigue siendo el esfuerzo. Tiene dos partes: lo que va en fila,
   que se suma, y lo paralelizable, de lo que cuenta solo lo más largo. Una hoja
@@ -240,8 +244,9 @@ Las reglas en vigor:
   bloquea a lo que dependía de él. Despriorizar una rama cubre todo lo que
   cuelga de ella. Manda sobre «hecho»: algo marcado de las dos formas cuenta
   como despriorizado. Los días de lo despriorizado se muestran aparte.
-- Los hijos despriorizados no cuentan para su rama: queda hecha cuando lo están
-  los demás, y despriorizada cuando lo están todos.
+- Una rama queda despriorizada cuando lo están todos sus hijos, salvo que su
+  desglose esté incompleto. Con unos hechos y otros despriorizados sigue
+  pendiente hasta que se marca como hecha.
 - La fecha tentativa no cambia ninguna cuenta. Ordena el repaso, y de ella sale
   el **plazo** de lo pendiente: lo que necesita contra los días hábiles que
   quedan. «Necesita» es su duración o, si es más larga, la cadena de lo que

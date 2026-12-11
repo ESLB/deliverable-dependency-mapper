@@ -4,7 +4,7 @@ import { actualizar, completar, crear, normalizar, validar } from '../lib/arbol.
 import { exportarMarkdown } from '../lib/markdown.js';
 import { documentoSinPrivados } from '../lib/privado.js';
 import { derivar } from '../lib/sumas.js';
-import { COLORES_SUGERIDOS, agregarTag, cambiarTag, colorSugerido, eliminarTag, esColor, ordenarTags, ponerTag, usoDeTags } from '../lib/tags.js';
+import { COLORES_SUGERIDOS, PALETA, agregarTag, cambiarTag, colorSugerido, eliminarTag, esColor, ordenarTags, ponerTag, usoDeTags } from '../lib/tags.js';
 
 const base = () =>
   normalizar({
@@ -121,6 +121,8 @@ test('esColor y colorSugerido: propone el primero que nadie usa y, usados todos,
   for (const malo of ['3b82f6', '#3b82f', '#3b82f6ff', 'red', null, 7]) assert.equal(esColor(malo), false);
   assert.ok(COLORES_SUGERIDOS.every(esColor));
   assert.equal(new Set(COLORES_SUGERIDOS).size, COLORES_SUGERIDOS.length);
+  assert.ok(COLORES_SUGERIDOS.every((color) => color === color.toLowerCase()), 'en minúsculas, como se guardan');
+  assert.equal(new Set(PALETA.map((opcion) => opcion.nombre)).size, PALETA.length, 'cada color de la paleta tiene su nombre');
 
   assert.equal(colorSugerido([]), COLORES_SUGERIDOS[0]);
   assert.equal(colorSugerido([{ color: COLORES_SUGERIDOS[0].toUpperCase() }, { color: COLORES_SUGERIDOS[2] }]), COLORES_SUGERIDOS[1]);

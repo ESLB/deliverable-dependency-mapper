@@ -96,12 +96,18 @@ test('despriorizado: marcar una rama cubre su subárbol, también lo que ya esta
   assert.deepEqual(resumen.total, { confirmados: 1, noDefinidas: 0, incompletas: 0, hechos: 0, despriorizados: 6 });
 });
 
-test('despriorizado: una rama queda hecha con sus hijos hechos sin contar los despriorizados, y despriorizada si lo están todos', () => {
+test('despriorizado: una rama queda despriorizada si lo están todos sus hijos; con alguno hecho sigue pendiente, por cerrar', () => {
   const lista = (hijos) => [{ id: 'r' }, ...hijos.map((hijo) => ({ padre: 'r', dias: 1, ...hijo }))].map(completar);
   const rama = (hijos) => derivar(lista(hijos)).porId.get('r');
-  assert.equal(rama([{ id: 'a', hecho: true }, { id: 'b', despriorizado: true }]).motivoHecho, 'hijos');
-  assert.equal(rama([{ id: 'a' }, { id: 'b', despriorizado: true }]).pendiente, true);
-  assert.equal(rama([{ id: 'a', despriorizado: true }, { id: 'b', despriorizado: true }]).motivoDespriorizado, 'hijos');
+  const conUnoHecho = rama([{ id: 'a', hecho: true }, { id: 'b', despriorizado: true }]);
+  assert.equal(conUnoHecho.pendiente, true);
+  assert.equal(conUnoHecho.porCerrar, true);
+  const conUnoPendiente = rama([{ id: 'a' }, { id: 'b', despriorizado: true }]);
+  assert.equal(conUnoPendiente.pendiente, true);
+  assert.equal(conUnoPendiente.porCerrar, false);
+  const todosDespriorizados = rama([{ id: 'a', despriorizado: true }, { id: 'b', despriorizado: true }]);
+  assert.equal(todosDespriorizados.motivoDespriorizado, 'hijos');
+  assert.equal(todosDespriorizados.porCerrar, false);
 });
 
 test('despriorizado: una dependencia despriorizada deja de bloquear', () => {
@@ -118,17 +124,38 @@ test('despriorizado: una dependencia despriorizada deja de bloquear', () => {
   assert.deepEqual([...filtrar(derivar(lista(true)), { filtro: 'para-empezar' }).coincidencias], ['hoja'], 'lo despriorizado tampoco está para empezar');
 });
 
-test('hecho: una rama queda hecha cuando lo están todos sus hijos, salvo desglose incompleto', () => {
-  const lista = (desgloseIncompleto) =>
+test('hecho: una rama con todos sus hijos hechos sigue pendiente hasta que se marca', () => {
+  const lista = (rama = {}) =>
     [
-      { id: 'r', desgloseIncompleto },
+      { id: 'r', ...rama },
       { id: 'a', padre: 'r', dias: 1, hecho: true },
       { id: 'b', padre: 'r', dias: 2, hecho: true },
+      { id: 'despues', dias: 4, dependeDe: ['r'] },
     ].map(completar);
-  assert.equal(derivar(lista(false)).porId.get('r').motivoHecho, 'hijos');
-  const incompleta = derivar(lista(true));
-  assert.equal(incompleta.porId.get('r').hecho, false);
+
+  const sinMarcar = derivar(lista());
+  const r = sinMarcar.porId.get('r');
+  assert.equal(r.hecho, false);
+  assert.equal(r.pendiente, true);
+  assert.equal(r.porCerrar, true, 'no le queda nada debajo: solo falta marcarla');
+  assert.deepEqual(r.suma, { confirmados: 0, noDefinidas: 0, incompletas: 0, hechos: 3, despriorizados: 0 });
+  assert.equal(sinMarcar.porId.get('despues').bloqueado, true, 'lo que la espera sigue bloqueado');
+  assert.ok(filtrar(sinMarcar, { soloPendientes: true }).coincidencias.has('r'), '«Solo pendientes» la sigue mostrando');
+
+  const marcada = derivar(lista({ hecho: true }));
+  assert.equal(marcada.porId.get('r').motivoHecho, 'propio');
+  assert.equal(marcada.porId.get('r').porCerrar, false);
+  assert.equal(marcada.porId.get('despues').bloqueado, false);
+  assert.ok(!filtrar(marcada, { soloPendientes: true }).coincidencias.has('r'));
+
+  const incompleta = derivar(lista({ desgloseIncompleto: true }));
+  assert.equal(incompleta.porId.get('r').pendiente, true);
+  assert.equal(incompleta.porId.get('r').porCerrar, false, 'todavía pueden aparecer hojas');
   assert.equal(incompleta.resumen.total.incompletas, 1);
+
+  const conPendiente = derivar([{ id: 'r' }, { id: 'a', padre: 'r', hecho: true }, { id: 'b', padre: 'r' }].map(completar));
+  assert.equal(conPendiente.porId.get('r').porCerrar, false);
+  assert.equal(conPendiente.porId.get('b').porCerrar, false, 'una hoja nunca está por cerrar');
 });
 
 test('bloqueos: una dependencia bloquea hasta que está hecha y el bloqueo baja a los hijos', () => {

@@ -29,11 +29,12 @@ test('criticidad: sin propia ni heredada queda sin definir', () => {
 const sinMarcas = { despriorizado: false, ancestroDespriorizado: false, hecho: false, ancestroHecho: false, hijos: [], desgloseIncompleto: false };
 const situacion = (marcas) => situacionDe({ ...sinMarcas, ...marcas });
 
-test('hecho: marcado, heredado de un ancestro o por tener todos los hijos hechos', () => {
+test('hecho: marcado o heredado de un ancestro; nunca por tener todos los hijos hechos', () => {
   assert.deepEqual(situacion({}), { situacion: 'pendiente', motivo: null });
   assert.deepEqual(situacion({ hecho: true }), { situacion: 'hecho', motivo: 'propio' });
   assert.deepEqual(situacion({ ancestroHecho: true }), { situacion: 'hecho', motivo: 'heredado' });
-  assert.deepEqual(situacion({ hijos: ['hecho', 'hecho'] }), { situacion: 'hecho', motivo: 'hijos' });
+  assert.deepEqual(situacion({ hijos: ['hecho', 'hecho'] }), { situacion: 'pendiente', motivo: null }, 'sigue pendiente hasta que se marca');
+  assert.deepEqual(situacion({ hecho: true, hijos: ['hecho', 'hecho'] }), { situacion: 'hecho', motivo: 'propio' });
   assert.deepEqual(situacion({ hijos: ['hecho', 'pendiente'] }), { situacion: 'pendiente', motivo: null });
 });
 
@@ -48,8 +49,8 @@ test('despriorizado: marcado, heredado de un ancestro o por tener todos los hijo
   assert.deepEqual(situacion({ hijos: ['despriorizado'], desgloseIncompleto: true }), { situacion: 'pendiente', motivo: null }, 'todavía le faltan hojas por identificar');
 });
 
-test('despriorizado: los hijos despriorizados no impiden que su rama quede hecha ni la dan por hecha solos', () => {
-  assert.deepEqual(situacion({ hijos: ['hecho', 'despriorizado'] }), { situacion: 'hecho', motivo: 'hijos' });
+test('despriorizado: solo despriorizan a su rama si lo están todos los hijos', () => {
+  assert.deepEqual(situacion({ hijos: ['hecho', 'despriorizado'] }), { situacion: 'pendiente', motivo: null });
   assert.deepEqual(situacion({ hijos: ['pendiente', 'despriorizado'] }), { situacion: 'pendiente', motivo: null });
 });
 
