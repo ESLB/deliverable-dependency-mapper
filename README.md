@@ -35,9 +35,11 @@ la IP de la máquina virtual de WSL.
 
 - **Gestión**: tabla-árbol editable. Crear raíz e hijos, renombrar, mover entre
   hermanos, cambiar de padre, eliminar, despriorizar (el botón ⊘ de la fila), y
-  el detalle del entregable seleccionado (días que faltan y estimación inicial,
-  duración, paralelizable, fecha tentativa y si llega, tag, personas, nota,
-  dependencias, lo que falta para terminarlo, padre).
+  el detalle del entregable seleccionado: arriba, lo que más se consulta
+  (personas, tag, descripción, dependencias y padre); debajo, el resto (hecho,
+  despriorizado, criticidad, urgencia, días que faltan y estimación inicial,
+  duración, paralelizable, fecha tentativa y si llega, lo que falta para
+  terminarlo).
 - **Mapa**: el mismo árbol dibujado, con las dependencias como flechas. Es de
   solo lectura; un doble clic lleva al entregable en Gestión.
 
@@ -83,8 +85,9 @@ qué está sin definir. El del resumen general cubre todas las raíces; el del
 detalle (y el de la ficha del mapa), el entregable seleccionado con sus hijos
 directos.
 
-La **nota** de un entregable se escribe en un diálogo aparte, con sitio para
-una nota larga y, al lado, cómo queda. Admite un formato mínimo:
+La **descripción** de un entregable se escribe en un diálogo aparte, con sitio
+para una larga y, al lado, cómo queda. En los datos el campo se sigue llamando
+`nota`. Admite un formato mínimo:
 
 - `**texto**` es negrita (Ctrl+B o el botón Negrita);
 - una línea que empieza por `- ` es una viñeta; Intro abre la siguiente, Tab la
@@ -146,7 +149,7 @@ Un documento con una lista plana; el árbol sale del campo `padre`.
 | `hecho` | booleano | Marcado como hecho. En una rama cubre todo lo que cuelga de ella. |
 | `despriorizado` | booleano | Ya no se tiene que hacer. Sigue en su sitio, pero no cuenta. En una rama cubre todo lo que cuelga de ella. |
 | `privado` | booleano | Raíz privada: se esconde, con todo lo que cuelga de ella, mientras está puesto «Ocultar privadas». Solo puede ser `true` en una raíz. |
-| `nota` | texto | Ayuda memoria, con negrita (`**así**`) y viñetas (líneas que empiezan por `- `). |
+| `nota` | texto | Lo que la página llama «Descripción»: ayuda memoria, con negrita (`**así**`) y viñetas (líneas que empiezan por `- `). |
 | `dependeDe` | lista de ids | Lo que tiene que estar hecho antes. |
 | `asignados` | lista de ids de personas | Quién se encarga. Vale en hojas y en ramas. |
 | `tag` | id de un tag o `null` | El tag que le da su color. Vale en hojas y en ramas, y no se hereda. |

@@ -426,7 +426,7 @@ export function crearMapa(seccion, { acciones }) {
         e.dependeDe.length > 0 && dato('Depende de', nombres(e.dependeDe)),
         dependientes.length > 0 && dato('Bloquea a', nombres(dependientes)),
         camino && dato('Para terminarlo', `Todo lo necesario: ${textoDeTodo(camino.todo)}.`, h('br'), `Cadena más larga: ${textoDeCadena(camino.cadena)}: ${camino.cadena.pasos.map((paso) => nombreDe(indice.porId.get(paso))).join(' → ')}.`),
-        e.nota.trim() && dato('Nota', notaConFormato(e.nota)),
+        e.nota.trim() && dato('Descripción', notaConFormato(e.nota)),
       ),
       h(
         'div',

@@ -314,7 +314,7 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
         info.despriorizado && h('span', { class: 'marca despriorizado', title: MOTIVO_DE_DESPRIORIZADO[info.motivoDespriorizado] ?? QUE_ES_DESPRIORIZAR }, 'despriorizado'),
         esRaizPrivada(e) && h('span', { class: 'marca privado', title: QUE_ES_PRIVADA }, 'privada'),
         e.nota.trim() &&
-          h('button', { type: 'button', class: 'marca con-nota', title: `Nota: ${resumenDeNota(e.nota)}`, 'aria-label': 'Abrir la nota', onclick: () => acciones.abrirNota(id) }, '✎'),
+          h('button', { type: 'button', class: 'marca con-nota', title: `Descripción: ${resumenDeNota(e.nota)}`, 'aria-label': 'Abrir la descripción', onclick: () => acciones.abrirNota(id) }, '✎'),
       ),
     ),
     h('td', { class: 'c-criticidad' }, c.criticidad()),
@@ -485,15 +485,15 @@ function campoDeFecha(id, { estado, acciones }) {
   );
 }
 
-/** La nota, como queda con su formato. Se escribe en un diálogo aparte, donde cabe una nota larga. */
+/** La nota, que en la página se llama «Descripción», como queda con su formato. Se escribe en un diálogo aparte, donde cabe una larga. */
 function campoDeNota(id, { estado, acciones }) {
   const { nota } = estado.derivados.indice.porId.get(id);
   const hayNota = nota.trim() !== '';
   return campo(
-    'Nota',
+    'Descripción',
     [
       hayNota && h('div', { class: 'nota-lectura', title: 'Doble clic para editarla', ondblclick: () => acciones.abrirNota(id) }, notaConFormato(nota)),
-      h('button', { type: 'button', class: 'enlace', dataset: { foco: `detalle:${id}:nota` }, onclick: () => acciones.abrirNota(id) }, hayNota ? 'Editar la nota' : 'Agregar una nota'),
+      h('button', { type: 'button', class: 'enlace', dataset: { foco: `detalle:${id}:nota` }, onclick: () => acciones.abrirNota(id) }, hayNota ? 'Editar la descripción' : 'Agregar una descripción'),
     ],
     !hayNota && 'Tu ayuda memoria. Puede ser larga y admite negrita y viñetas.',
   );
@@ -627,7 +627,7 @@ function pintarDetalle(detalle, contexto) {
   const { indice, porId } = estado.derivados;
   const id = estado.seleccion;
   if (!id || !indice.porId.has(id)) {
-    pintarEn(detalle, h('p', { class: 'vacio' }, 'Selecciona un entregable para ver su fecha, su nota, sus dependencias y moverlo a otro padre.'));
+    pintarEn(detalle, h('p', { class: 'vacio' }, 'Selecciona un entregable para ver sus personas, su tag, su descripción, sus dependencias y moverlo a otro padre.'));
     return;
   }
 
@@ -655,49 +655,9 @@ function pintarDetalle(detalle, contexto) {
       ),
     ),
     campo('Nombre', c.nombre()),
-    h(
-      'label',
-      { class: 'campo-en-linea' },
-      c.hecho(),
-      'Hecho',
-      MOTIVO_DE_HECHO[info.motivoHecho] && h('span', { class: 'ayuda' }, ` — ${MOTIVO_DE_HECHO[info.motivoHecho]}`),
-      info.porCerrar && h('span', { class: 'ayuda' }, ` — ${QUE_ES_POR_CERRAR}`),
-    ),
-    h(
-      'div',
-      { class: 'campo' },
-      h('label', { class: 'campo-en-linea junto-a-su-ayuda' }, c.despriorizado(), 'Despriorizado'),
-      h('p', { class: 'ayuda' }, MOTIVO_DE_DESPRIORIZADO[info.motivoDespriorizado] ?? QUE_ES_DESPRIORIZAR),
-    ),
-    // Solo una raíz se marca como privada: la marca cubre todo lo que cuelga de ella.
-    e.padre === null &&
-      h(
-        'div',
-        { class: 'campo' },
-        h('label', { class: 'campo-en-linea junto-a-su-ayuda' }, c.privado(), 'Privada'),
-        h('p', { class: 'ayuda' }, QUE_ES_PRIVADA),
-      ),
-    campo('Criticidad', c.criticidad(), textoDeOrigen(indice, e, info)),
-    campo('Urgencia', c.urgencia(), e.urgencia ? DEFINICION_URGENCIA[e.urgencia] : 'Sin definir. No se hereda.'),
-    campoDeTag(id, contexto),
-    campo(info.esHoja ? 'Días que faltan' : 'Días objetivo', c.dias(), ayudaDeDias(e, info, estado.ahora)),
-    info.esHoja &&
-      campo(
-        'Estimación inicial',
-        c.estimacion(),
-        'Lo que se estimó al principio. Se fija sola la primera vez que la hoja tiene días y no cambia al poner al día lo que falta. Con ella cuenta la hoja cuando está hecha.',
-      ),
-    // La duración tiene su propio campo justo debajo.
-    !info.esHoja && campo('Suma de lo que cuelga', h('div', { class: 'celda-suma' }, c.suma({ conDuracion: false }), c.incompleto())),
-    campoDeDuracion(id, contexto),
-    h(
-      'div',
-      { class: 'campo' },
-      h('label', { class: 'campo-en-linea junto-a-su-ayuda' }, c.paralelizable(), 'Paralelizable'),
-      h('p', { class: 'ayuda' }, QUE_ES_PARALELIZABLE[info.esHoja ? 'hoja' : 'rama'], info.pendiente && e.paralelizable && !info.enParalelo && h('strong', ` ${PARALELIZABLE_EN_FILA}`)),
-    ),
-    campoDeFecha(id, contexto),
+    // Lo que más se consulta va arriba: quién, qué tag, de qué se trata, de qué depende y de dónde cuelga.
     campoDePersonas(id, contexto),
+    campoDeTag(id, contexto),
     campoDeNota(id, contexto),
     campo(
       'Depende de',
@@ -739,7 +699,6 @@ function pintarDetalle(detalle, contexto) {
     ),
     dependientes.length > 0 &&
       campo('Bloquea a', h('ul', { class: 'dependencias' }, dependientes.map((otro) => h('li', h('span', { class: 'dependencia-nombre', title: conRuta(otro.id) }, nombreDe(otro)))))),
-    campoDeCamino(id, contexto),
     campo(
       'Padre',
       h(
@@ -757,6 +716,48 @@ function pintarDetalle(detalle, contexto) {
       ),
       'Cambiar de padre mueve también todo lo que cuelga de él.',
     ),
+    h(
+      'label',
+      { class: 'campo-en-linea' },
+      c.hecho(),
+      'Hecho',
+      MOTIVO_DE_HECHO[info.motivoHecho] && h('span', { class: 'ayuda' }, ` — ${MOTIVO_DE_HECHO[info.motivoHecho]}`),
+      info.porCerrar && h('span', { class: 'ayuda' }, ` — ${QUE_ES_POR_CERRAR}`),
+    ),
+    h(
+      'div',
+      { class: 'campo' },
+      h('label', { class: 'campo-en-linea junto-a-su-ayuda' }, c.despriorizado(), 'Despriorizado'),
+      h('p', { class: 'ayuda' }, MOTIVO_DE_DESPRIORIZADO[info.motivoDespriorizado] ?? QUE_ES_DESPRIORIZAR),
+    ),
+    // Solo una raíz se marca como privada: la marca cubre todo lo que cuelga de ella.
+    e.padre === null &&
+      h(
+        'div',
+        { class: 'campo' },
+        h('label', { class: 'campo-en-linea junto-a-su-ayuda' }, c.privado(), 'Privada'),
+        h('p', { class: 'ayuda' }, QUE_ES_PRIVADA),
+      ),
+    campo('Criticidad', c.criticidad(), textoDeOrigen(indice, e, info)),
+    campo('Urgencia', c.urgencia(), e.urgencia ? DEFINICION_URGENCIA[e.urgencia] : 'Sin definir. No se hereda.'),
+    campo(info.esHoja ? 'Días que faltan' : 'Días objetivo', c.dias(), ayudaDeDias(e, info, estado.ahora)),
+    info.esHoja &&
+      campo(
+        'Estimación inicial',
+        c.estimacion(),
+        'Lo que se estimó al principio. Se fija sola la primera vez que la hoja tiene días y no cambia al poner al día lo que falta. Con ella cuenta la hoja cuando está hecha.',
+      ),
+    // La duración tiene su propio campo justo debajo.
+    !info.esHoja && campo('Suma de lo que cuelga', h('div', { class: 'celda-suma' }, c.suma({ conDuracion: false }), c.incompleto())),
+    campoDeDuracion(id, contexto),
+    h(
+      'div',
+      { class: 'campo' },
+      h('label', { class: 'campo-en-linea junto-a-su-ayuda' }, c.paralelizable(), 'Paralelizable'),
+      h('p', { class: 'ayuda' }, QUE_ES_PARALELIZABLE[info.esHoja ? 'hoja' : 'rama'], info.pendiente && e.paralelizable && !info.enParalelo && h('strong', ` ${PARALELIZABLE_EN_FILA}`)),
+    ),
+    campoDeFecha(id, contexto),
+    campoDeCamino(id, contexto),
     h('div', { class: 'detalle-pie' }, h('button', { type: 'button', class: 'peligro', onclick: () => acciones.eliminar(id) }, 'Eliminar…')),
   );
 }

@@ -1,5 +1,8 @@
 // Diálogo de la nota: un campo grande para escribirla y, al lado, cómo queda
 // con su formato (ver lib/notas.js).
+//
+// En la página la nota se llama «Descripción». En los datos y en el código
+// sigue siendo `nota`: cambiar el nombre del campo rompería los archivos guardados.
 
 import { alternarNegrita, alternarVinetas, continuarVineta, sangrarVinetas } from '/lib/notas.js';
 import { h, pintarEn } from './dom.js';
@@ -36,7 +39,7 @@ function aplicar(campo, edicion) {
 }
 
 function vistaDe(nota) {
-  return nota.trim() === '' ? h('p', { class: 'nota-vista-vacia' }, 'Aquí se ve la nota con su formato.') : notaConFormato(nota);
+  return nota.trim() === '' ? h('p', { class: 'nota-vista-vacia' }, 'Aquí se ve la descripción con su formato.') : notaConFormato(nota);
 }
 
 /** Pinta el diálogo de la nota del entregable `estado.notaAbierta`. */
@@ -72,7 +75,7 @@ export function pintarNota(cuerpo, { estado, acciones }) {
   // Las piezas llevan `data-id` para que un repintado las reconozca y no cambie el campo en el que se escribe.
   pintarEn(
     cuerpo,
-    h('h2', { dataset: { id: 'titulo' } }, `Nota de «${nombreDe(entregable)}»`),
+    h('h2', { dataset: { id: 'titulo' } }, `Descripción de «${nombreDe(entregable)}»`),
     h(
       'div',
       { class: 'nota-herramientas', dataset: { id: 'herramientas' } },
@@ -87,12 +90,12 @@ export function pintarNota(cuerpo, { estado, acciones }) {
         class: 'nota-campo',
         value: entregable.nota,
         placeholder: 'Escribe aquí tu ayuda memoria…',
-        'aria-label': 'Nota',
+        'aria-label': 'Descripción',
         dataset: { foco: `nota:${id}` },
         oninput: alEscribir,
         onkeydown: alPulsarTecla,
       }),
-      h('div', { class: 'nota-vista', 'aria-label': 'Cómo queda la nota' }, vistaDe(entregable.nota)),
+      h('div', { class: 'nota-vista', 'aria-label': 'Cómo queda la descripción' }, vistaDe(entregable.nota)),
     ),
     h(
       'div',
