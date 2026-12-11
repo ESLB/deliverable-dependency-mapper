@@ -5,8 +5,11 @@ import { actualizar, ancestros, cambiarPadre, crear, descendientes, eliminar, mo
 import { FILTROS, filtrar, hayFiltro } from '/lib/filtros.js';
 import { momentoLocal } from '/lib/fechas.js';
 import { exportarMarkdown } from '/lib/markdown.js';
-import { agregarPersona, asignar, desasignar, eliminarPersona, ordenarPersonas, renombrarPersona } from '/lib/personas.js';
+import { agregarPersona, asignar, desasignar, eliminarPersona, ordenarPersonas, renombrarPersona, solapesDePersonas } from '/lib/personas.js';
+import { plazosDe } from '/lib/plazo.js';
+import { anotarDias, anotarRepaso, darPorRevisado, hojasPorRepasar } from '/lib/repaso.js';
 import { CRITICIDAD_RAIZ_NUEVA } from '/lib/reglas.js';
+import { resumenes } from '/lib/resumen.js';
 import { derivar, formatoDias } from '/lib/sumas.js';
 import { h, pintarEn } from './dom.js';
 import { nombreDe } from './piezas.js';
@@ -14,6 +17,7 @@ import { pintarGestion } from './vista-gestion.js';
 import { crearMapa } from './vista-mapa.js';
 import { pintarNota } from './vista-nota.js';
 import { limpiarErrorDePersonas, pintarPersonas } from './vista-personas.js';
+import { pintarRepaso } from './vista-repaso.js';
 
 const CLAVE_UI = 'entregables.ui.v1';
 const VISTAS = ['gestion', 'mapa'];
@@ -32,8 +36,14 @@ const estado = {
   seleccion: null,
   /** Id del entregable cuya nota está abierta en su diálogo, o null. */
   notaAbierta: null,
-  /** El momento del último pintado (ver `momentoLocal`), para saber qué fechas tentativas ya pasaron. */
+  /** El momento del último pintado (ver `momentoLocal`): con él se calculan los plazos y hace cuánto se revisó cada hoja. */
   ahora: momentoLocal(new Date()),
+  /** id → plazo de lo pendiente con fecha tentativa, a `ahora` (ver `plazosDe`). */
+  plazos: new Map(),
+  /** id de rama → personas repetidas en trabajos que la duración da por superpuestos (ver `solapesDePersonas`). */
+  solapes: new Map(),
+  /** El repaso abierto en su diálogo, o null: {ids, verHistorial}. `ids`: las hojas que entraron al abrirlo, en su orden. */
+  repaso: null,
   /** Si existe, no se puede editar ni guardar: {tipo, mensaje, detalle?, ruta?}. */
   bloqueo: null,
   ui: cargarUi(),
@@ -98,6 +108,7 @@ function mostrarGuardado(situacion) {
 
 function recalcular() {
   estado.derivados = derivar(estado.doc.entregables);
+  estado.solapes = solapesDePersonas(estado.derivados);
   estado.nombresDePersonas = new Map(estado.doc.personas.map((p) => [p.id, p.nombre]));
   if (!estado.nombresDePersonas.has(estado.ui.persona)) estado.ui.persona = '';
   estado.filtrado = filtrar(estado.derivados, estado.ui);
@@ -273,6 +284,12 @@ const acciones = {
   /** `silencioso`: guarda sin repintar, para no interrumpir mientras se escribe. */
   actualizar: (id, cambios, opciones) => mutar((lista) => actualizar(lista, id, cambios), opciones),
 
+  /** Los días de un entregable. En una hoja son los que le faltan, y el cambio la deja revisada ahora. */
+  cambiarDias: (id, dias) => mutar((lista) => anotarDias(lista, id, dias, momentoLocal(new Date()))),
+
+  /** Lo que le falta a la hoja sigue igual: solo anota que se revisó ahora. */
+  darPorRevisado: (id) => mutar((lista) => darPorRevisado(lista, id, momentoLocal(new Date()))),
+
   mover: (id, delta) => mutar((lista) => mover(lista, id, delta)),
 
   cambiarPadre(id, padre) {
@@ -370,6 +387,40 @@ const acciones = {
 
   cerrarNota: () => $('dialogo-nota').close(),
 
+  /** Abre el repaso con las hojas que están pendientes en este momento. */
+  abrirRepaso() {
+    if (estado.bloqueo || !estado.doc) return;
+    estado.repaso = { ids: hojasPorRepasar(estado.derivados), verHistorial: false };
+    estado.ahora = momentoLocal(new Date());
+    estado.plazos = plazosDe(estado.derivados, estado.ahora);
+    pintarRepaso($('repaso-cuerpo'), contexto);
+    $('dialogo-repaso').showModal();
+    $('repaso-cuerpo').querySelector('input.dias:not(:disabled)')?.focus();
+  },
+
+  cerrarRepaso: () => $('dialogo-repaso').close(),
+
+  /** Anota los totales de hoy en el historial, para comparar la próxima vez, y cierra. */
+  terminarRepaso() {
+    if (!mutarDoc((doc) => anotarRepaso(doc, momentoLocal(new Date())))) return;
+    $('dialogo-repaso').close();
+    avisar(`Repaso anotado: faltan ${formatoDias(estado.doc.repasos.at(-1).faltan)}.`);
+  },
+
+  /** Copia al portapapeles el resumen en texto de un entregable con sus hijos o, sin `id`, el de todas las raíces. */
+  async copiarResumen(id = null) {
+    if (!estado.doc) return;
+    const ahora = momentoLocal(new Date());
+    const resumen = resumenes(estado.derivados, plazosDe(estado.derivados, ahora), ahora);
+    const copiado = await copiarTexto(id === null ? resumen.general() : resumen.deEntregable(id));
+    avisar(copiado ? 'Resumen copiado: pégalo donde quieras compartirlo.' : 'No se pudo copiar el resumen al portapapeles.');
+  },
+
+  alternarHistorialDeRepasos() {
+    estado.repaso.verHistorial = !estado.repaso.verHistorial;
+    programarPintado();
+  },
+
   repintar: () => programarPintado(),
   avisar: (mensaje) => avisar(mensaje),
 };
@@ -402,6 +453,7 @@ function darFoco(clave) {
 function pintar() {
   const { ui } = estado;
   estado.ahora = momentoLocal(new Date());
+  estado.plazos = estado.doc ? plazosDe(estado.derivados, estado.ahora) : new Map();
   // Un repintado que cambia de sitio una fila le quita el foco a su control; se lo devolvemos al final.
   const conFoco = document.activeElement?.dataset?.foco;
 
@@ -421,13 +473,13 @@ function pintar() {
 
   pintarAviso();
   // Un bloqueo deja de guardar: no se sigue escribiendo una nota que se perdería, y el aviso queda a la vista.
-  if (estado.bloqueo && $('dialogo-nota').open) $('dialogo-nota').close();
+  for (const id of ['dialogo-nota', 'dialogo-repaso']) if (estado.bloqueo && $(id).open) $(id).close();
   const hayDatos = estado.doc !== null;
   for (const id of ['resumen', 'vista-gestion', 'vista-mapa']) $(id).inert = Boolean(estado.bloqueo);
   $('vista-gestion').hidden = !hayDatos || ui.vista !== 'gestion';
   $('vista-mapa').hidden = !hayDatos || ui.vista !== 'mapa';
   $('resumen').hidden = !hayDatos;
-  for (const id of ['abrir-personas', 'exportar', 'crear-raiz']) $(id).disabled = !hayDatos || Boolean(estado.bloqueo);
+  for (const id of ['abrir-repaso', 'abrir-personas', 'exportar', 'crear-raiz']) $(id).disabled = !hayDatos || Boolean(estado.bloqueo);
   if (!hayDatos) return;
 
   pintarResumen();
@@ -435,6 +487,7 @@ function pintar() {
   else mapa.pintar(contexto);
   if ($('dialogo-personas').open) pintarPersonas($('personas-cuerpo'), contexto);
   if ($('dialogo-nota').open) pintarNota($('nota-cuerpo'), contexto);
+  if ($('dialogo-repaso').open) pintarRepaso($('repaso-cuerpo'), contexto);
 
   if (focoPedido) darFoco(focoPedido);
   else if (conFoco && document.activeElement === document.body) darFoco(conFoco);
@@ -450,7 +503,7 @@ function dato(rotulo, valor) {
   return h('div', { class: 'dato' }, h('dd', valor), h('dt', rotulo));
 }
 
-function grupoDeResumen(titulo, suma, clase) {
+function grupoDeResumen(titulo, suma, clase, duracion = null, alCopiar = null) {
   const fueraDeLaCuenta = [
     suma.hechos > 0 && `${formatoDias(suma.hechos)} ya hechos`,
     suma.despriorizados > 0 && `${formatoDias(suma.despriorizados)} despriorizados`,
@@ -458,7 +511,7 @@ function grupoDeResumen(titulo, suma, clase) {
   return h(
     'div',
     { class: ['resumen-grupo', clase] },
-    h('h2', titulo),
+    h('h2', titulo, alCopiar && h('button', { type: 'button', class: 'enlace copiar-resumen', title: 'Copia un resumen en texto de todas las raíces, para compartirlo por chat o por correo', onclick: alCopiar }, 'Copiar resumen')),
     h(
       'dl',
       dato('Días confirmados', formatoDias(suma.confirmados)),
@@ -466,12 +519,15 @@ function grupoDeResumen(titulo, suma, clase) {
       dato(suma.incompletas === 1 ? 'Rama con desglose incompleto' : 'Ramas con desglose incompleto', String(suma.incompletas)),
     ),
     fueraDeLaCuenta.length > 0 && h('p', { class: 'resumen-hechos' }, `No cuentan: ${fueraDeLaCuenta.join(' y ')}.`),
+    duracion && h('p', { class: 'resumen-hechos' }, duracion),
   );
 }
 
 function pintarResumen() {
-  const { total, alta } = estado.derivados.resumen;
-  pintarEn($('resumen'), grupoDeResumen('Todo lo pendiente', total), grupoDeResumen('Solo criticidad Alta', alta, 'de-alta'));
+  const { total, alta, duracion } = estado.derivados.resumen;
+  // La duración solo dice algo cuando hay trabajo en paralelo: si no, es la suma de los días.
+  const textoDeDuracion = duracion.dias === total.confirmados ? null : `Con lo que se hace en paralelo, dura ${total.noDefinidas > 0 || total.incompletas > 0 ? 'al menos ' : ''}${formatoDias(duracion.dias)}.`;
+  pintarEn($('resumen'), grupoDeResumen('Todo lo pendiente', total, null, textoDeDuracion, () => acciones.copiarResumen()), grupoDeResumen('Solo criticidad Alta', alta, 'de-alta'));
 }
 
 const TITULO_DE_BLOQUEO = {
@@ -504,10 +560,37 @@ function pintarAviso() {
   );
 }
 
+/** Deja un texto en el portapapeles. Devuelve si se pudo. */
+async function copiarTexto(texto) {
+  try {
+    await navigator.clipboard.writeText(texto);
+    return true;
+  } catch {
+    // Sin permiso o sin esa función: se copia a la antigua, desde un campo que no se ve.
+  }
+  const campo = h('textarea', { readonly: true, 'aria-hidden': 'true' });
+  campo.value = texto;
+  campo.style.position = 'fixed';
+  campo.style.opacity = '0';
+  (document.querySelector('dialog[open]') ?? document.body).append(campo);
+  campo.select();
+  let copiado = false;
+  try {
+    copiado = document.execCommand('copy');
+  } catch {
+    copiado = false;
+  }
+  campo.remove();
+  return copiado;
+}
+
 let temporizadorDeAviso = null;
 
 function avisar(mensaje) {
   const tostada = $('tostada');
+  // Un diálogo abierto tapa la página: el aviso se muestra dentro de él.
+  const destino = document.querySelector('dialog[open]') ?? document.body;
+  if (tostada.parentElement !== destino) destino.append(tostada);
   tostada.textContent = mensaje;
   tostada.hidden = false;
   clearTimeout(temporizadorDeAviso);
@@ -554,6 +637,14 @@ $('solo-pendientes').addEventListener('change', (evento) => cambiarUi({ soloPend
 $('filtro-persona').addEventListener('change', (evento) => cambiarUi({ persona: evento.target.value }));
 
 $('abrir-personas').addEventListener('click', acciones.abrirPersonas);
+
+$('abrir-repaso').addEventListener('click', acciones.abrirRepaso);
+
+// También se cierra con Escape. Lo cambiado en el repaso ya está guardado; cerrar así solo deja sin anotar los totales.
+$('dialogo-repaso').addEventListener('close', () => {
+  estado.repaso = null;
+  programarPintado();
+});
 
 // También se cierra con Escape: al cerrarse, la página se pone al día con lo escrito.
 $('dialogo-nota').addEventListener('close', () => {

@@ -4,10 +4,10 @@ import { candidatosADependencia, candidatosAPadre } from '/lib/arbol.js';
 import { ETIQUETA_DE_HORA, HORAS, HORA_POR_DEFECTO, componerFecha, partesDeFecha } from '/lib/fechas.js';
 import { hayFiltro, ordenarParaEmpezar } from '/lib/filtros.js';
 import { ordenarPersonas } from '/lib/personas.js';
-import { DEFINICION_CRITICIDAD, DEFINICION_URGENCIA, ETIQUETAS, NIVELES, pesoNivel } from '/lib/reglas.js';
+import { DEFINICION_CRITICIDAD, DEFINICION_URGENCIA, ETIQUETAS, NIVELES, estimacionDe, pesoNivel } from '/lib/reglas.js';
 import { formatoDias, textoSuma } from '/lib/sumas.js';
 import { h, pintarEn } from './dom.js';
-import { caminoQueMostrar, chipsDePersonas, fechaQueMostrar, clasesDeCriticidad, nombreDe, notaConFormato, origenDeCriticidad, resumenDeNota, rutaDe, textoDeCadena, textoDeTodo, tituloDeCriticidad } from './piezas.js';
+import { caminoQueMostrar, chipsDePersonas, clasesDeCriticidad, diasEscritos, duracionQueMostrar, fechaQueMostrar, lineaDeFecha, nombreDe, notaConFormato, origenDeCriticidad, resumenDeNota, rutaDe, textoDeCadena, textoDeRevision, textoDeSolape, textoDeTodo, tituloDeCriticidad } from './piezas.js';
 
 const DE_MAYOR_A_MENOR = [...NIVELES].reverse();
 
@@ -26,6 +26,11 @@ const QUE_ES_DESPRIORIZAR = 'Ya no se tiene que hacer: sigue en su sitio, pero n
 /** La marca de despriorizado se cambia en el propio entregable solo si no le viene de un ancestro ni de sus hijos. */
 const despriorizadoPorOtros = (info) => info.motivoDespriorizado === 'heredado' || info.motivoDespriorizado === 'hijos';
 
+const QUE_ES_PARALELIZABLE = {
+  hoja: 'Se puede hacer a la vez que lo demás paralelizable: de todo ello, la duración cuenta solo lo más largo.',
+  rama: 'Toda la rama se hace a la vez que lo demás paralelizable, como la cola de trabajo de otra persona. Sin marcar, sube por separado lo que tiene en fila y lo que tiene en paralelo.',
+};
+
 const alPulsarEnter = (evento) => {
   if (evento.key === 'Enter') evento.target.blur();
 };
@@ -37,6 +42,9 @@ function controles(id, prefijo, { estado, acciones }) {
   const info = porId.get(id);
   const heredada = e.padre === null ? null : porId.get(e.padre).criticidad.valor;
   const foco = (campo) => ({ foco: `${prefijo}:${id}:${campo}` });
+  const estimacion = estimacionDe(e);
+  // A una hoja hecha no le falta nada: su campo muestra 0 y lo que le faltaba vuelve si se desmarca.
+  const hojaHecha = info.esHoja && info.hecho;
 
   return {
     nombre: () =>
@@ -111,28 +119,54 @@ function controles(id, prefijo, { estado, acciones }) {
         DE_MAYOR_A_MENOR.map((nivel) => h('option', { value: nivel, selected: e.urgencia === nivel }, ETIQUETAS[nivel])),
       ),
 
-    dias: () =>
-      h('input', {
+    dias: () => {
+      const seEstimo = estimacion === null ? '' : ` Se estimó en ${formatoDias(estimacion)}.`;
+      let titulo = 'Objetivo o aproximado, en días. No entra en la suma.';
+      if (hojaHecha) titulo = `Hecha: no le falta nada.${seEstimo}`;
+      else if (info.esHoja) titulo = `Días de esfuerzo que faltan.${estimacion === e.dias ? '' : seEstimo}`;
+      return h('input', {
         class: ['dias', info.esHoja ? 'estimado' : 'objetivo'],
         type: 'number',
         min: '0',
         step: 'any',
-        value: e.dias ?? '',
+        value: hojaHecha ? '0' : (e.dias ?? ''),
+        disabled: hojaHecha,
         placeholder: info.esHoja ? 'sin estimar' : 'objetivo',
-        title: info.esHoja ? 'Estimado, en días de esfuerzo' : 'Objetivo o aproximado, en días. No entra en la suma.',
-        'aria-label': info.esHoja ? 'Días estimados' : 'Días objetivo',
+        title: titulo,
+        'aria-label': info.esHoja ? 'Días que faltan' : 'Días objetivo',
         dataset: foco('dias'),
         onkeydown: alPulsarEnter,
         onchange: (evento) => {
-          const campo = evento.target;
-          const texto = campo.value.trim();
-          if (campo.validity.badInput || (texto !== '' && !(Number(texto) >= 0))) {
-            acciones.avisar('Los días deben ser un número mayor o igual a 0.');
-            campo.value = e.dias ?? '';
-            return;
-          }
-          acciones.actualizar(id, { dias: texto === '' ? null : Number(texto) });
+          const escrito = diasEscritos(evento.target, e.dias, acciones);
+          if (escrito) acciones.cambiarDias(id, escrito.dias);
         },
+      });
+    },
+
+    estimacion: () =>
+      h('input', {
+        class: 'dias estimado',
+        type: 'number',
+        min: '0',
+        step: 'any',
+        value: estimacion ?? '',
+        placeholder: 'sin estimar',
+        'aria-label': 'Estimación inicial',
+        dataset: foco('estimacion'),
+        onkeydown: alPulsarEnter,
+        onchange: (evento) => {
+          const escrito = diasEscritos(evento.target, estimacion, acciones);
+          if (escrito) acciones.actualizar(id, { estimacionInicial: escrito.dias });
+        },
+      }),
+
+    paralelizable: () =>
+      h('input', {
+        type: 'checkbox',
+        checked: e.paralelizable,
+        'aria-label': 'Paralelizable',
+        dataset: foco('paralelizable'),
+        onchange: (evento) => acciones.actualizar(id, { paralelizable: evento.target.checked }),
       }),
 
     incompleto: (rotulo = 'desglose incompleto') =>
@@ -148,11 +182,19 @@ function controles(id, prefijo, { estado, acciones }) {
         rotulo,
       ),
 
-    suma: () => [
-      h('span', { class: 'suma' }, textoSuma(info.suma)),
-      info.suma.hechos > 0 && h('span', { class: 'suma-hechos' }, ` · ${formatoDias(info.suma.hechos)} hechos`),
-      info.suma.despriorizados > 0 && h('span', { class: 'suma-hechos' }, ` · ${formatoDias(info.suma.despriorizados)} despriorizados`),
-    ],
+    /** `conDuracion`: agrega la duración cuando no es la suma, y el aviso de personas repetidas. */
+    suma: ({ conDuracion = true } = {}) => {
+      const duracion = conDuracion ? duracionQueMostrar(info) : null;
+      const solapes = conDuracion ? (estado.solapes.get(id) ?? []) : [];
+      return [
+        h('span', { class: 'suma' }, textoSuma(info.suma)),
+        info.suma.hechos > 0 && h('span', { class: 'suma-hechos' }, ` · ${formatoDias(info.suma.hechos)} hechos`),
+        info.suma.despriorizados > 0 && h('span', { class: 'suma-hechos' }, ` · ${formatoDias(info.suma.despriorizados)} despriorizados`),
+        duracion && h('span', { class: 'suma-duracion', title: 'Lo que tarda contando lo que se hace a la vez: lo que va en fila se suma y, de lo paralelizable, cuenta lo más largo.' }, ` · ${duracion}`),
+        solapes.length > 0 &&
+          h('span', { class: 'suma-solape', title: solapes.map((solape) => textoDeSolape(solape, estado.nombresDePersonas, indice)).join(' ') }, ' ⚠'),
+      ];
+    },
   };
 }
 
@@ -187,7 +229,9 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
   const hermanos = indice.hijos.get(e.padre);
   const bloqueos = [...info.bloqueadoPor, ...info.bloqueoHeredado].map((d) => nombreDe(indice.porId.get(d)));
   const ruta = enLista ? rutaDe(indice, id).join(' › ') : '';
-  const fecha = fechaQueMostrar(e, info, estado.ahora);
+  const fecha = fechaQueMostrar(e, estado.plazos.get(id), estado.ahora);
+  // Lo marcado como paralelizable solo cuenta en paralelo mientras no espere a nada.
+  const marcadoParalelo = info.pendiente && e.paralelizable;
   const alternador = info.esHoja
     ? h('span', { class: 'alternar' })
     : h(
@@ -230,12 +274,23 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
         { class: 'celda-nombre', style: { '--nivel': enLista ? '0' : String(info.profundidad) } },
         !enLista && alternador,
         c.hecho(),
-        // La fecha va en una segunda línea, debajo del nombre, para no quitarle sitio.
+        // La fecha y lo paralelizable van en una segunda línea, debajo del nombre, para no quitarle sitio.
         h(
           'div',
           { class: 'nombre-y-fecha' },
           c.nombre(),
-          fecha && h('span', { class: ['fecha-de-fila', fecha.vencida && 'vencida'], title: fecha.titulo }, fecha.vencida ? `${fecha.corta} · ya pasó` : fecha.corta),
+          (fecha || marcadoParalelo) &&
+            h(
+              'span',
+              { class: 'bajo-el-nombre' },
+              fecha && lineaDeFecha(fecha),
+              marcadoParalelo &&
+                h(
+                  'span',
+                  { class: ['paralelo-de-fila', !info.enParalelo && 'en-fila'], title: info.enParalelo ? QUE_ES_PARALELIZABLE[info.esHoja ? 'hoja' : 'rama'] : PARALELIZABLE_EN_FILA },
+                  info.enParalelo ? '∥ en paralelo' : '∥ en fila: espera',
+                ),
+            ),
         ),
         ruta && h('span', { class: 'ruta-en-lista', title: ruta }, ruta),
         info.bloqueado && h('span', { class: 'marca bloqueado', title: `Espera a: ${bloqueos.join(', ')}` }, 'bloqueado'),
@@ -318,7 +373,7 @@ function pintarTabla(tabla, contexto) {
           h('th', { class: 'c-criticidad' }, 'Criticidad'),
           h('th', { class: 'c-urgencia' }, 'Urgencia'),
           h('th', { class: 'c-personas', title: 'Con borde continuo, las asignadas al entregable. Con borde discontinuo, las que solo están en lo que cuelga de él.' }, 'Personas'),
-          h('th', { class: 'c-dias', title: 'En una hoja, el estimado. En un padre, un objetivo que no se suma.' }, 'Días'),
+          h('th', { class: 'c-dias', title: 'En una hoja, los días que le faltan. En un padre, un objetivo que no se suma.' }, 'Días'),
           h('th', { class: 'c-suma' }, 'Suma de lo que cuelga'),
           h('th', { class: 'c-incompleto', title: 'Marca las ramas a las que todavía les faltan hojas por identificar.' }, 'Desglose'),
           h('th', { class: 'c-acciones' }),
@@ -342,11 +397,40 @@ function textoDeOrigen(indice, e, info) {
   return `${cede} ${DEFINICION_CRITICIDAD[valor]}`;
 }
 
+const PARALELIZABLE_EN_FILA = 'Ahora cuenta en fila: espera a algo que sigue pendiente.';
+
+function ayudaDeDias(e, info, ahora) {
+  if (!info.esHoja) return 'Aproximado u objetivo deseable. No entra en la suma.';
+  if (info.hecho) return `Hecha: no le falta nada.${e.dias ? ` Si se desmarca, le vuelven a faltar ${formatoDias(e.dias)}.` : ''}`;
+  const revision = textoDeRevision(e.revisadoEl, ahora);
+  return `Días de esfuerzo que faltan. Sin número, la hoja cuenta como no definida y no suma. ${revision === 'sin revisar' ? 'Todavía sin revisar.' : `Revisado ${revision}.`}`;
+}
+
+/** La duración de una rama pendiente: lo que tiene en fila más lo más largo de lo paralelizable. Con los avisos de personas repetidas. */
+function campoDeDuracion(id, { estado }) {
+  const { indice, porId } = estado.derivados;
+  const info = porId.get(id);
+  if (info.esHoja || !info.pendiente) return null;
+  const { enFila, enParalelo, dias } = info.duracion;
+  const esMinimo = info.suma.noDefinidas > 0 || info.suma.incompletas > 0;
+  const solapes = estado.solapes.get(id) ?? [];
+  return campo(
+    'Duración',
+    [
+      h('p', { class: 'camino-linea' }, h('strong', `${esMinimo ? 'Al menos ' : ''}${formatoDias(dias)}`), enParalelo > 0 && `: ${formatoDias(enFila)} en fila + ${formatoDias(enParalelo)} en paralelo`),
+      solapes.map((solape) => h('p', { class: 'aviso-de-solape' }, `⚠ ${textoDeSolape(solape, estado.nombresDePersonas, indice)} La duración los da por superpuestos.`)),
+    ],
+    enParalelo > 0
+      ? 'Lo que va en fila se suma; de lo paralelizable cuenta solo lo más largo.'
+      : 'Igual a la suma: nada de lo que cuelga cuenta en paralelo.',
+  );
+}
+
 /** La fecha tentativa de finalización: un día y una de las horas que se ofrecen. */
 function campoDeFecha(id, { estado, acciones }) {
   const { indice, porId } = estado.derivados;
   const entregable = indice.porId.get(id);
-  const fecha = fechaQueMostrar(entregable, porId.get(id), estado.ahora);
+  const fecha = fechaQueMostrar(entregable, estado.plazos.get(id), estado.ahora);
   const partes = fecha ? partesDeFecha(entregable.fechaTentativa) : null;
   const hora = partes?.hora ?? HORA_POR_DEFECTO;
 
@@ -378,7 +462,7 @@ function campoDeFecha(id, { estado, acciones }) {
       partes && h('button', { type: 'button', class: 'boton-fila', title: 'Quitar la fecha', 'aria-label': 'Quitar la fecha', onclick: () => acciones.actualizar(id, { fechaTentativa: null }) }, '✕'),
     ),
     fecha
-      ? [`Para el ${fecha.larga}.`, fecha.vencida && ' ', fecha.vencida && h('span', { class: 'marca fecha vencida' }, 'ya pasó')]
+      ? [`Para el ${fecha.larga}.`, fecha.plazo && ' ', fecha.plazo && h('span', { class: ['plazo', fecha.estado] }, fecha.plazo)]
       : `Sin fecha. Al elegir el día queda a las ${ETIQUETA_DE_HORA[HORA_POR_DEFECTO]}; se puede cambiar a las ${ETIQUETA_DE_HORA[HORAS[0]]} o a las ${ETIQUETA_DE_HORA[HORAS[1]]}.`,
   );
 }
@@ -510,7 +594,16 @@ function pintarDetalle(detalle, contexto) {
 
   pintarEn(
     detalle,
-    h('p', { class: 'detalle-ruta' }, h('span', { class: 'detalle-tipo' }, tipo), ruta.length > 0 && ` · ${ruta.join(' › ')}`),
+    h(
+      'div',
+      { class: 'detalle-cabecera' },
+      h('p', { class: 'detalle-ruta' }, h('span', { class: 'detalle-tipo' }, tipo), ruta.length > 0 && ` · ${ruta.join(' › ')}`),
+      h(
+        'button',
+        { type: 'button', class: 'enlace copiar-resumen', title: 'Copia un resumen en texto de este entregable y de sus hijos directos, para compartirlo por chat o por correo', onclick: () => acciones.copiarResumen(id) },
+        'Copiar resumen',
+      ),
+    ),
     campo('Nombre', c.nombre()),
     h('label', { class: 'campo-en-linea' }, c.hecho(), 'Hecho', MOTIVO_DE_HECHO[info.motivoHecho] && h('span', { class: 'ayuda' }, ` — ${MOTIVO_DE_HECHO[info.motivoHecho]}`)),
     h(
@@ -521,12 +614,22 @@ function pintarDetalle(detalle, contexto) {
     ),
     campo('Criticidad', c.criticidad(), textoDeOrigen(indice, e, info)),
     campo('Urgencia', c.urgencia(), e.urgencia ? DEFINICION_URGENCIA[e.urgencia] : 'Sin definir. No se hereda.'),
-    campo(
-      info.esHoja ? 'Días estimados' : 'Días objetivo',
-      c.dias(),
-      info.esHoja ? 'Días de esfuerzo. Sin estimado, la hoja cuenta como no definida y no suma.' : 'Aproximado u objetivo deseable. No entra en la suma.',
+    campo(info.esHoja ? 'Días que faltan' : 'Días objetivo', c.dias(), ayudaDeDias(e, info, estado.ahora)),
+    info.esHoja &&
+      campo(
+        'Estimación inicial',
+        c.estimacion(),
+        'Lo que se estimó al principio. Se fija sola la primera vez que la hoja tiene días y no cambia al poner al día lo que falta. Con ella cuenta la hoja cuando está hecha.',
+      ),
+    // La duración tiene su propio campo justo debajo.
+    !info.esHoja && campo('Suma de lo que cuelga', h('div', { class: 'celda-suma' }, c.suma({ conDuracion: false }), c.incompleto())),
+    campoDeDuracion(id, contexto),
+    h(
+      'div',
+      { class: 'campo' },
+      h('label', { class: 'campo-en-linea junto-a-su-ayuda' }, c.paralelizable(), 'Paralelizable'),
+      h('p', { class: 'ayuda' }, QUE_ES_PARALELIZABLE[info.esHoja ? 'hoja' : 'rama'], info.pendiente && e.paralelizable && !info.enParalelo && h('strong', ` ${PARALELIZABLE_EN_FILA}`)),
     ),
-    !info.esHoja && campo('Suma de lo que cuelga', h('div', { class: 'celda-suma' }, c.suma(), c.incompleto())),
     campoDeFecha(id, contexto),
     campoDePersonas(id, contexto),
     campoDeNota(id, contexto),

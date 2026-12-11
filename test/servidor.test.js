@@ -50,7 +50,7 @@ const entregable = (id, extra = {}) => ({ id, nombre: id.toUpperCase(), ...extra
 test('sin archivo de datos empieza vacío y no crea nada hasta guardar', async () => {
   const respuesta = await leer();
   assert.equal(respuesta.ok, true);
-  assert.deepEqual(respuesta.doc, { version: 1, revision: 0, personas: [], entregables: [] });
+  assert.deepEqual(respuesta.doc, { version: 1, revision: 0, personas: [], entregables: [], repasos: [], fotoDeRepaso: null });
   await assert.rejects(readFile(rutaDatos), { code: 'ENOENT' });
 });
 

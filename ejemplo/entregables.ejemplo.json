@@ -9,21 +9,28 @@
   "entregables": [
     { "id": "web", "padre": null, "nombre": "Renovación del sitio web", "criticidad": "alta", "urgencia": "media", "dias": 30, "fechaTentativa": "2027-03-31T18:00", "desgloseIncompleto": true, "nota": "Datos inventados para probar la herramienta." },
     { "id": "web-contenido", "padre": "web", "nombre": "Contenido", "urgencia": "media", "asignados": ["marta"] },
-    { "id": "web-textos", "padre": "web-contenido", "nombre": "Reescribir los textos de las páginas principales", "urgencia": "media", "dias": 6, "fechaTentativa": "2027-01-15T14:00", "asignados": ["marta"] },
+    { "id": "web-textos", "padre": "web-contenido", "nombre": "Reescribir los textos de las páginas principales", "urgencia": "media", "dias": 6, "estimacionInicial": 8, "revisadoEl": "2026-12-09T17:30", "paralelizable": true, "fechaTentativa": "2027-01-15T14:00", "asignados": ["marta"] },
     { "id": "web-fotos", "padre": "web-contenido", "nombre": "Sesión de fotos del equipo", "urgencia": "baja", "dias": 2, "hecho": true, "asignados": ["luis"] },
     { "id": "web-video", "padre": "web-contenido", "nombre": "Vídeo de presentación", "urgencia": "baja", "dias": 5, "despriorizado": true, "nota": "Se cayó del alcance: este año no hay presupuesto." },
     { "id": "web-diseno", "padre": "web", "nombre": "Diseño", "urgencia": "alta" },
-    { "id": "web-maqueta", "padre": "web-diseno", "nombre": "Maqueta de la portada", "urgencia": "alta", "dias": 4, "fechaTentativa": "2027-01-08T09:00", "asignados": ["ana"] },
+    { "id": "web-maqueta", "padre": "web-diseno", "nombre": "Maqueta de la portada", "urgencia": "alta", "dias": 4, "paralelizable": true, "fechaTentativa": "2027-01-08T09:00", "asignados": ["ana"] },
     { "id": "web-estilos", "padre": "web-diseno", "nombre": "Guía de estilos", "urgencia": "media", "dependeDe": ["web-maqueta"], "asignados": ["ana", "luis"] },
     { "id": "web-publicacion", "padre": "web", "nombre": "Publicación", "urgencia": "baja", "dias": 3, "dependeDe": ["web-contenido", "web-diseno"], "nota": "**Antes de publicar:**\n- Redirigir las direcciones antiguas.\n- Avisar a soporte:\n  - con **dos días** de margen.\n\nSe publica fuera del horario de oficina." },
 
     { "id": "mudanza", "padre": null, "nombre": "Mudanza de oficina", "criticidad": "media", "urgencia": "baja", "dias": 15 },
-    { "id": "mudanza-inventario", "padre": "mudanza", "nombre": "Inventario de equipos", "urgencia": "baja", "dias": 2, "asignados": ["luis"] },
+    { "id": "mudanza-inventario", "padre": "mudanza", "nombre": "Inventario de equipos", "urgencia": "baja", "dias": 2, "paralelizable": true, "asignados": ["luis"] },
     { "id": "mudanza-red", "padre": "mudanza", "nombre": "Red e internet en el local nuevo", "criticidad": "alta", "urgencia": "media", "nota": "Sin red no trabaja nadie: por eso sube a Alta." },
-    { "id": "mudanza-red-proveedor", "padre": "mudanza-red", "nombre": "Contratar al proveedor", "urgencia": "media", "dias": 1, "asignados": ["ana"] },
+    { "id": "mudanza-red-proveedor", "padre": "mudanza-red", "nombre": "Contratar al proveedor", "urgencia": "media", "dias": 1, "paralelizable": true, "asignados": ["ana"] },
     { "id": "mudanza-red-cableado", "padre": "mudanza-red", "nombre": "Cableado y puntos de acceso", "urgencia": "baja", "dependeDe": ["mudanza-red-proveedor"] },
     { "id": "mudanza-traslado", "padre": "mudanza", "nombre": "Traslado de muebles", "urgencia": "baja", "dias": 3, "dependeDe": ["mudanza-inventario"] },
 
     { "id": "boletin", "padre": null, "nombre": "Boletín interno", "criticidad": "baja", "urgencia": "baja" }
-  ]
+  ],
+  "repasos": [
+    { "fecha": "2026-12-03T17:00", "faltan": 21, "sinDefinir": 3, "hechos": 2, "despriorizados": 5, "avance": null, "reestimacion": null, "alcance": null }
+  ],
+  "fotoDeRepaso": {
+    "fecha": "2026-12-03T17:00",
+    "hojas": { "web-textos": 8, "web-maqueta": 4, "web-estilos": null, "web-publicacion": 3, "mudanza-inventario": 2, "mudanza-red-proveedor": 1, "mudanza-red-cableado": null, "mudanza-traslado": 3, "boletin": null }
+  }
 }

@@ -3,10 +3,10 @@
 
 import { ancestros, descendientes } from '/lib/arbol.js';
 import { hayFiltro } from '/lib/filtros.js';
-import { DEFINICION_CRITICIDAD, DEFINICION_URGENCIA, ETIQUETAS } from '/lib/reglas.js';
+import { DEFINICION_CRITICIDAD, DEFINICION_URGENCIA, ETIQUETAS, estimacionDe } from '/lib/reglas.js';
 import { formatoDias, textoSuma } from '/lib/sumas.js';
 import { h, pintarEn, s } from './dom.js';
-import { caminoQueMostrar, chipDeFecha, chipDeUrgencia, clasesDeCriticidad, fechaQueMostrar, inicialesDePersonas, nombreDe, notaConFormato, origenDeCriticidad, pastillaDeCriticidad, rutaDe, sumaCorta, textoDeCadena, textoDePersonas, textoDeTodo } from './piezas.js';
+import { caminoQueMostrar, chipDeFecha, chipDeUrgencia, clasesDeCriticidad, duracionQueMostrar, fechaQueMostrar, inicialesDePersonas, nombreDe, notaConFormato, origenDeCriticidad, pastillaDeCriticidad, rutaDe, sumaCorta, textoDeCadena, textoDePersonas, textoDeSolape, textoDeTodo } from './piezas.js';
 
 // Medidas del dibujo, en píxeles a escala 1. Las de la tarjeta deben coincidir con `.nodo` en estilos.css.
 const ANCHO = 264;
@@ -212,7 +212,7 @@ export function crearMapa(seccion, { acciones }) {
         'div',
         { class: 'nodo-cabecera' },
         h('div', { class: 'nodo-nombre', title: nombre }, info.hecho && h('span', { class: 'visto' }, '✓ '), nombre),
-        chipDeFecha(e, info, estado.ahora),
+        chipDeFecha(e, estado.plazos.get(id), estado.ahora),
       ),
       h(
         'div',
@@ -224,7 +224,7 @@ export function crearMapa(seccion, { acciones }) {
       h(
         'div',
         { class: 'nodo-pie' },
-        h('span', { class: 'nodo-suma', title: info.esHoja ? pie : textoSuma(info.suma) }, pie),
+        h('span', { class: 'nodo-suma', title: info.esHoja ? pie : [textoSuma(info.suma), duracionQueMostrar(info)].filter(Boolean).join(' · ') }, pie),
         !info.esHoja && info.pendiente && e.desgloseIncompleto && h('span', { class: 'marca incompleto' }, 'incompleto'),
         inicialesDePersonas(info.personas, estado.nombresDePersonas),
       ),
@@ -373,7 +373,10 @@ export function crearMapa(seccion, { acciones }) {
     const esperaA = [...info.bloqueadoPor, ...info.bloqueoHeredado];
     const dependientes = estado.doc.entregables.filter((otro) => otro.dependeDe.includes(id)).map((otro) => otro.id);
     const camino = caminoQueMostrar(estado.derivados, id);
-    const fecha = fechaQueMostrar(e, info, estado.ahora);
+    const fecha = fechaQueMostrar(e, estado.plazos.get(id), estado.ahora);
+    const estimacion = estimacionDe(e);
+    const duracion = duracionQueMostrar(info);
+    const solapes = estado.solapes.get(id) ?? [];
     let situacion = 'Pendiente';
     if (info.despriorizado) situacion = 'Despriorizado: ya no se tiene que hacer';
     else if (info.hecho) situacion = 'Hecho';
@@ -391,11 +394,14 @@ export function crearMapa(seccion, { acciones }) {
       h(
         'dl',
         dato('Estado', situacion),
-        fecha && dato('Fecha tentativa', fecha.vencida ? `${fecha.larga} · ya pasó` : fecha.larga),
+        fecha && dato('Fecha tentativa', fecha.larga, fecha.plazo && h('br'), fecha.plazo && h('span', { class: ['plazo', fecha.estado] }, fecha.plazo)),
         dato('Criticidad', pastillaDeCriticidad(info.criticidad), valor ? ` ${origen}${heredadaDe}. ${DEFINICION_CRITICIDAD[valor]}` : null),
         dato('Urgencia', e.urgencia ? `${ETIQUETAS[e.urgencia]}. ${DEFINICION_URGENCIA[e.urgencia]}` : 'Sin definir'),
         info.esHoja
-          ? dato('Días', e.dias === null ? 'Sin estimar' : formatoDias(e.dias))
+          ? [
+              info.pendiente && dato('Faltan', e.dias === null ? 'Sin estimar' : formatoDias(e.dias)),
+              (!info.pendiente || estimacion !== e.dias) && estimacion !== null && dato('Estimación', `${formatoDias(estimacion)} al principio`),
+            ]
           : [
               e.dias !== null && dato('Objetivo', formatoDias(e.dias)),
               dato(
@@ -404,15 +410,23 @@ export function crearMapa(seccion, { acciones }) {
                 info.suma.hechos > 0 && ` · ${formatoDias(info.suma.hechos)} hechos`,
                 info.suma.despriorizados > 0 && ` · ${formatoDias(info.suma.despriorizados)} despriorizados`,
               ),
+              duracion && dato('Duración', `${duracion.replace('dura ', '')}: ${formatoDias(info.duracion.enFila)} en fila + ${formatoDias(info.duracion.enParalelo)} en paralelo`),
+              solapes.length > 0 && dato('Aviso', solapes.map((solape) => textoDeSolape(solape, estado.nombresDePersonas, indice)).join(' ')),
               e.desgloseIncompleto && dato('Desglose', 'Incompleto: faltan hojas por identificar'),
             ],
+        info.pendiente && e.paralelizable && dato('Paralelizable', info.enParalelo ? 'Sí: cuenta en paralelo' : 'Sí, pero ahora cuenta en fila: espera a algo pendiente'),
         info.personas.propias.length + info.personas.deAbajo.length > 0 && dato('Personas', textoDePersonas(info.personas, estado.nombresDePersonas)),
         e.dependeDe.length > 0 && dato('Depende de', nombres(e.dependeDe)),
         dependientes.length > 0 && dato('Bloquea a', nombres(dependientes)),
         camino && dato('Para terminarlo', `Todo lo necesario: ${textoDeTodo(camino.todo)}.`, h('br'), `Cadena más larga: ${textoDeCadena(camino.cadena)}: ${camino.cadena.pasos.map((paso) => nombreDe(indice.porId.get(paso))).join(' → ')}.`),
         e.nota.trim() && dato('Nota', notaConFormato(e.nota)),
       ),
-      h('button', { type: 'button', class: 'primario', onclick: () => acciones.irAGestion(id) }, 'Editar en Gestión'),
+      h(
+        'div',
+        { class: 'ficha-botones' },
+        h('button', { type: 'button', class: 'primario', onclick: () => acciones.irAGestion(id) }, 'Editar en Gestión'),
+        h('button', { type: 'button', title: 'Copia un resumen en texto de este entregable y de sus hijos directos, para compartirlo por chat o por correo', onclick: () => acciones.copiarResumen(id) }, 'Copiar resumen'),
+      ),
     );
   }
 

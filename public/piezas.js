@@ -2,7 +2,7 @@
 
 import { ancestros } from '/lib/arbol.js';
 import { caminoHasta } from '/lib/camino.js';
-import { estaVencida, formatoFecha, formatoFechaLargo } from '/lib/fechas.js';
+import { diasDeCalendarioEntre, formatoFecha, formatoFechaLargo } from '/lib/fechas.js';
 import { bloquesDeNota, textoPlanoDeNota } from '/lib/notas.js';
 import { ETIQUETAS } from '/lib/reglas.js';
 import { formatoDias } from '/lib/sumas.js';
@@ -51,25 +51,97 @@ export function chipDeUrgencia(urgencia) {
   return h('span', { class: ['chip', `urg-${urgencia}`], title: `Urgencia ${ETIQUETAS[urgencia]}` }, `Urg. ${ETIQUETAS[urgencia].toLowerCase()}`);
 }
 
+/** Lo que se dice en corto de un plazo que pide atención. Los demás estados no llevan aviso. */
+const AVISO_DE_PLAZO = { vencida: 'ya pasó', 'no-llega': 'no llega', justo: 'justo' };
+
+/** "Llega justo: necesita 3 d y quedan 3,5 d hábiles." `plazo` es uno de los de `plazosDe`. */
+export function textoDePlazo(plazo) {
+  if (plazo.estado === 'vencida') return 'Ya pasó.';
+  const necesita = `necesita ${plazo.esMinimo ? 'al menos ' : ''}${formatoDias(plazo.necesita)}`;
+  const veredicto = { 'no-llega': 'No llega', 'por-definir': 'No se sabe si llega', justo: 'Llega justo', llega: 'Llega' }[plazo.estado];
+  return [
+    `${veredicto}: ${necesita} y quedan ${formatoDias(plazo.habiles)} hábiles.`,
+    plazo.esMinimo && 'Le faltan hojas por definir.',
+    plazo.porEspera && 'Cuenta lo que tiene que esperar.',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
 /**
  * Lo que se muestra de la fecha tentativa de un entregable, o null si no tiene.
- * `ahora` es un momento de `momentoLocal`.
- * @returns {{corta: string, larga: string, vencida: boolean, titulo: string}|null}
+ * `plazo` es el suyo en `plazosDe` (no lo hay si no está pendiente) y `ahora`,
+ * un momento de `momentoLocal`.
+ * @returns {{corta: string, larga: string, aviso: string|null, estado: string|null, plazo: string|null, titulo: string}|null}
  * `corta`: "15 dic 2pm". `larga`: "martes 15 de diciembre de 2026, 2pm".
- * `vencida`: ya pasó y el entregable sigue pendiente.
+ * `aviso`: "ya pasó", "no llega" o "justo" si el plazo pide atención, y
+ * `estado`, el del plazo en ese caso. `plazo`: el plazo explicado en una frase.
  */
-export function fechaQueMostrar(entregable, info, ahora) {
+export function fechaQueMostrar(entregable, plazo, ahora) {
   const fecha = entregable.fechaTentativa;
   if (!fecha) return null;
   const larga = formatoFechaLargo(fecha);
-  const vencida = info.pendiente && estaVencida(fecha, ahora);
-  return { corta: formatoFecha(fecha, Number(ahora.slice(0, 4))), larga, vencida, titulo: `Fecha tentativa${vencida ? ', ya pasó' : ''}: ${larga}` };
+  const aviso = AVISO_DE_PLAZO[plazo?.estado] ?? null;
+  const explicado = plazo ? textoDePlazo(plazo) : null;
+  return {
+    corta: formatoFecha(fecha, Number(ahora.slice(0, 4))),
+    larga,
+    aviso,
+    estado: aviso ? plazo.estado : null,
+    plazo: explicado,
+    titulo: `Fecha tentativa: ${larga}.${explicado ? ` ${explicado}` : ''}`,
+  };
 }
 
-/** La fecha tentativa en una marca corta, resaltada si está vencida. */
-export function chipDeFecha(entregable, info, ahora) {
-  const fecha = fechaQueMostrar(entregable, info, ahora);
-  return fecha && h('span', { class: ['marca', 'fecha', fecha.vencida && 'vencida'], title: fecha.titulo }, fecha.corta);
+/**
+ * La fecha tentativa en una línea de texto, con su aviso si el plazo pide
+ * atención: "15 dic 2pm · no llega". `fecha` es lo que da `fechaQueMostrar`.
+ * Va en dos piezas para que, sin sitio, el aviso baje a otra línea en vez de cortarse.
+ */
+export function lineaDeFecha(fecha) {
+  return h('span', { class: ['fecha-de-fila', fecha.estado], title: fecha.titulo }, h('span', fecha.corta), fecha.aviso && h('span', ` · ${fecha.aviso}`));
+}
+
+/** La fecha tentativa en una marca corta, resaltada si el plazo pide atención. */
+export function chipDeFecha(entregable, plazo, ahora) {
+  const fecha = fechaQueMostrar(entregable, plazo, ahora);
+  return fecha && h('span', { class: ['marca', 'fecha', fecha.estado], title: fecha.titulo }, fecha.corta);
+}
+
+/**
+ * Lo escrito en un campo de días: `{dias}`, con un número mayor o igual a 0 o
+ * con null si el campo está vacío. Si lo escrito no vale, avisa, devuelve el
+ * campo a `anterior` y da null.
+ */
+export function diasEscritos(campo, anterior, acciones) {
+  const texto = campo.value.trim();
+  if (campo.validity.badInput || (texto !== '' && !(Number(texto) >= 0))) {
+    acciones.avisar('Los días deben ser un número mayor o igual a 0.');
+    campo.value = anterior ?? '';
+    return null;
+  }
+  return { dias: texto === '' ? null : Number(texto) };
+}
+
+/** "hoy", "ayer", "hace 3 días" o "sin revisar": cuándo se puso al día lo que le falta a una hoja. */
+export function textoDeRevision(revisadoEl, ahora) {
+  if (!revisadoEl) return 'sin revisar';
+  const dias = diasDeCalendarioEntre(revisadoEl, ahora);
+  if (dias <= 0) return 'hoy';
+  return dias === 1 ? 'ayer' : `hace ${dias} días`;
+}
+
+/** "dura 4 d" o "dura al menos 4 d": la duración de una rama cuando no es la suma de su esfuerzo; si lo es, null. */
+export function duracionQueMostrar(info) {
+  if (info.esHoja || !info.pendiente || info.duracion.dias === info.suma.confirmados) return null;
+  const esMinimo = info.suma.noDefinidas > 0 || info.suma.incompletas > 0;
+  return `dura ${esMinimo ? 'al menos ' : ''}${formatoDias(info.duracion.dias)}`;
+}
+
+/** "Ana está en 2 paralelizables: Maqueta, Textos." Un solape de `solapesDePersonas`, en una frase. */
+export function textoDeSolape(solape, nombres, indice) {
+  const trabajos = solape.entregables.map((id) => nombreDe(indice.porId.get(id))).join(', ');
+  return `${nombres.get(solape.persona) ?? solape.persona} está en ${solape.entregables.length} paralelizables: ${trabajos}.`;
 }
 
 /**

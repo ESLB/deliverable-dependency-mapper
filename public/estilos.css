@@ -90,12 +90,14 @@ button.peligro:hover:not(:disabled) { background: var(--alta); color: #fff; }
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 14px;
+  gap: 10px 12px;
   padding: 10px 16px;
   background: var(--superficie);
   border-bottom: 1px solid var(--linea);
 }
 .barra h1 { margin: 0 6px 0 0; font-size: 17px; }
+/* Botones algo más estrechos que en el resto: la barra tiene que caber en una línea. */
+.barra button { padding: 5px 9px; }
 .espacio { flex: 1; }
 
 .segmento { display: inline-flex; border: 1px solid var(--linea-fuerte); border-radius: 7px; overflow: hidden; }
@@ -104,7 +106,7 @@ button.peligro:hover:not(:disabled) { background: var(--alta); color: #fff; }
 .segmento button[aria-pressed="true"] { background: var(--tinta); color: var(--superficie); font-weight: 600; }
 
 .buscar {
-  width: 170px;
+  width: 150px;
   padding: 5px 9px;
   border: 1px solid var(--linea-fuerte);
   border-radius: 6px;
@@ -118,7 +120,7 @@ button.peligro:hover:not(:disabled) { background: var(--alta); color: #fff; }
 .conmutador { display: inline-flex; align-items: center; gap: 5px; color: var(--tinta-2); cursor: pointer; }
 
 /* Ancho fijo: que el texto cambie al guardar no debe mover ni partir la barra. */
-.estado-guardado { flex: none; width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; color: var(--tinta-2); font-size: 13px; }
+.estado-guardado { flex: none; width: 142px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; color: var(--tinta-2); font-size: 13px; }
 .estado-guardado[data-situacion="guardado"]::before { content: "✓ "; color: var(--hecho); }
 .estado-guardado[data-situacion="error"],
 .estado-guardado[data-situacion="detenido"] { color: var(--alta); font-weight: 600; }
@@ -145,7 +147,8 @@ button.peligro:hover:not(:disabled) { background: var(--alta); color: #fff; }
   background: var(--superficie);
 }
 .resumen-grupo.de-alta { border-left: 5px solid var(--alta); }
-.resumen-grupo h2 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--tinta-2); text-transform: uppercase; letter-spacing: 0.04em; }
+.resumen-grupo h2 { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--tinta-2); text-transform: uppercase; letter-spacing: 0.04em; }
+.copiar-resumen { flex: none; font-size: 12.5px; font-weight: 400; letter-spacing: 0; text-transform: none; white-space: nowrap; }
 .resumen-grupo dl { display: flex; gap: 28px; margin: 0; }
 .dato { display: flex; flex-direction: column; }
 .dato dd { margin: 0; font-size: 26px; font-weight: 650; line-height: 1.15; }
@@ -196,8 +199,12 @@ button.peligro:hover:not(:disabled) { background: var(--alta); color: #fff; }
 .marca.bloqueado, .marca.incompleto { color: var(--aviso); background: var(--aviso-suave); font-weight: 600; }
 .marca.despriorizado { background: transparent; box-shadow: inset 0 0 0 1px var(--linea-fuerte); font-style: italic; }
 .marca.fecha { color: var(--tinta); font-variant-numeric: tabular-nums; }
-/* Fecha que ya pasó en algo pendiente. Donde hay sitio lo dice también con texto. */
-.marca.fecha.vencida { color: var(--alta); background: transparent; box-shadow: inset 0 0 0 1px var(--alta); font-weight: 600; }
+/* Fecha a la que algo pendiente no llega, o que ya pasó. Donde hay sitio lo dice también con texto. */
+.marca.fecha:is(.vencida, .no-llega) { color: var(--alta); background: transparent; box-shadow: inset 0 0 0 1px var(--alta); font-weight: 600; }
+.marca.fecha.justo { color: var(--aviso); background: var(--aviso-suave); font-weight: 600; }
+/* El plazo explicado en una frase. */
+.plazo:is(.vencida, .no-llega) { color: var(--alta); font-weight: 600; }
+.plazo.justo { color: var(--aviso); font-weight: 600; }
 button.marca { border: 0; cursor: pointer; }
 button.marca:hover:not(:disabled) { background: var(--linea); color: var(--tinta); }
 
@@ -262,7 +269,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 1
 }
 
 /* Anchos fijos por columna: el nombre se queda con lo que sobra. */
-.tabla { width: 100%; min-width: 1080px; border-collapse: collapse; table-layout: fixed; }
+.tabla { width: 100%; min-width: 1060px; border-collapse: collapse; table-layout: fixed; }
 .tabla th.c-criticidad { width: 104px; }
 .tabla th.c-urgencia { width: 72px; }
 .tabla th.c-personas { width: 120px; }
@@ -310,8 +317,14 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 1
 .alternar { flex: none; width: 22px; height: 22px; padding: 0; border: 0; background: transparent; color: var(--tinta-2); font-size: 17px; line-height: 1; }
 .casilla-hecho { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--hecho); }
 .nombre-y-fecha { flex: 1; width: 0; min-width: 90px; display: flex; flex-direction: column; }
-.fecha-de-fila { padding: 0 7px 2px; overflow: hidden; text-overflow: ellipsis; color: var(--tinta-2); font-size: 11.5px; font-variant-numeric: tabular-nums; }
-.fecha-de-fila.vencida { color: var(--alta); font-weight: 600; }
+/* Sin sitio para todo en una línea, las piezas bajan a la siguiente en vez de cortarse. */
+.bajo-el-nombre { display: flex; flex-wrap: wrap; gap: 0 10px; padding: 0 7px 2px; overflow: hidden; color: var(--tinta-2); font-size: 11.5px; white-space: nowrap; }
+.fecha-de-fila { display: inline-flex; flex-wrap: wrap; column-gap: 0.3em; color: var(--tinta-2); font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: normal; }
+.fecha-de-fila > span + span { white-space: nowrap; }
+.fecha-de-fila:is(.vencida, .no-llega) { color: var(--alta); font-weight: 600; }
+.fecha-de-fila.justo { color: var(--aviso); font-weight: 600; }
+.paralelo-de-fila { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--dependencia); }
+.paralelo-de-fila.en-fila { color: var(--tinta-2); font-style: italic; }
 
 .nombre, .dias, .selector {
   border: 1px solid transparent;
@@ -336,6 +349,9 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 1
 .celda-suma { display: flex; align-items: center; gap: 10px; }
 .suma { font-variant-numeric: tabular-nums; }
 .suma-hechos { color: var(--tinta-2); }
+.suma-duracion { color: var(--dependencia); font-weight: 600; }
+.suma-solape { color: var(--aviso); font-weight: 700; cursor: help; }
+.aviso-de-solape { margin: 4px 0 0; padding: 4px 8px; border-radius: 5px; color: var(--aviso); background: var(--aviso-suave); font-size: 12.5px; }
 .detalle .suma-hechos { margin-left: -8px; }
 .incompleto { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border-radius: 4px; color: var(--tinta-2); font-size: 12px; cursor: pointer; }
 .incompleto.activo { color: var(--aviso); background: var(--aviso-suave); font-weight: 600; }
@@ -359,6 +375,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 1
   border-radius: var(--radio);
   background: var(--superficie);
 }
+.detalle-cabecera { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .detalle-ruta { margin: 0 0 8px; color: var(--tinta-2); font-size: 12.5px; }
 .detalle-tipo { font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; font-size: 11.5px; }
 .campo { margin-bottom: 12px; }
@@ -400,7 +417,7 @@ button.enlace:hover:not(:disabled) { background: transparent; filter: brightness
 @media (max-width: 1439px) {
   .vista-gestion { flex-direction: column; }
   .detalle { width: auto; max-height: 40%; column-width: 300px; column-gap: 28px; }
-  .campo, .campo-en-linea, .detalle-ruta, .detalle-pie { break-inside: avoid; }
+  .campo, .campo-en-linea, .detalle-cabecera, .detalle-pie { break-inside: avoid; }
 }
 
 /* --- Mapa ------------------------------------------------------------------ */
@@ -508,6 +525,7 @@ button.enlace:hover:not(:disabled) { background: transparent; filter: brightness
 .ficha-dato { display: grid; grid-template-columns: 84px 1fr; gap: 8px; padding: 4px 0; border-top: 1px solid var(--linea); font-size: 13px; }
 .ficha-dato dt { color: var(--tinta-2); font-size: 12px; }
 .ficha-dato dd { margin: 0; }
+.ficha-botones { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* --- Avisos breves y diálogo ----------------------------------------------- */
 
@@ -556,5 +574,45 @@ button.enlace:hover:not(:disabled) { background: transparent; filter: brightness
 @media (max-width: 760px) {
   .nota-columnas { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
 }
+
+/* Diálogo de repaso: arriba el resumen, en medio las tablas (con barra propia) y abajo los botones. */
+.dialogo-repaso { width: min(1040px, 94vw); max-width: none; }
+.repaso-cuerpo { display: flex; flex-direction: column; max-height: min(760px, 84vh); }
+.repaso-resumen { margin-bottom: 10px; padding: 8px 12px; border-radius: 6px; background: var(--superficie-2); }
+.dialogo .repaso-resumen p { margin: 0; color: var(--tinta); }
+.dialogo .repaso-resumen p + p { margin-top: 3px; color: var(--tinta-2); font-size: 12.5px; }
+.repaso-resumen strong { color: var(--tinta); }
+.repaso-contenido { flex: 1; min-height: 120px; overflow: auto; margin-bottom: 14px; border: 1px solid var(--linea); border-radius: 6px; }
+.repaso-contenido h3 { margin: 16px 10px 4px; font-size: 12px; font-weight: 600; color: var(--tinta-2); text-transform: uppercase; letter-spacing: 0.04em; }
+.repaso-tabla { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.repaso-tabla th { padding: 6px 10px; border-bottom: 1px solid var(--linea-fuerte); background: var(--superficie); color: var(--tinta-2); font-size: 12px; font-weight: 600; text-align: left; white-space: nowrap; }
+.repaso-hojas th { position: sticky; top: 0; z-index: 1; }
+.repaso-tabla td { padding: 4px 10px; border-bottom: 1px solid var(--linea); vertical-align: middle; }
+.repaso-tabla tbody tr:hover { background: var(--superficie-2); }
+.repaso-tabla .r-fecha { width: 168px; white-space: nowrap; }
+.repaso-tabla .r-estimado { width: 84px; text-align: right; font-variant-numeric: tabular-nums; color: var(--tinta-2); }
+.repaso-tabla .r-faltan { width: 104px; text-align: right; }
+.repaso-tabla .r-revisado { width: 190px; white-space: nowrap; }
+.repaso-tabla .r-hecha { width: 92px; white-space: nowrap; }
+.repaso-tabla .r-plazo { width: 52%; }
+.repaso-tabla .r-numero { text-align: right; font-variant-numeric: tabular-nums; }
+.repaso-tabla td.r-nombre { overflow: hidden; }
+.repaso-tabla td.r-nombre .marca { margin-top: 2px; }
+.repaso-nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.repaso-ruta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tinta-2); font-size: 11.5px; }
+.repaso-tabla tr.hecho .repaso-nombre { text-decoration: line-through; color: var(--tinta-2); }
+.repaso-tabla tr.fuera :is(.r-fecha, .r-estimado, .r-revisado) { opacity: 0.5; }
+.repaso-tabla .dias { border-color: var(--linea-fuerte); background: var(--superficie); }
+.repaso-tabla tr:not(.fuera) .dias:placeholder-shown { border: 1px dashed var(--aviso); }
+.repaso-sin-dato { color: var(--tinta-2); font-size: 11.5px; font-style: italic; }
+.repaso-revision { display: inline-block; min-width: 74px; color: var(--tinta-2); font-size: 12.5px; }
+.repaso-revision.al-dia { color: var(--hecho); font-weight: 600; }
+.repaso-tabla .boton-fila { border-color: var(--linea-fuerte); }
+.repaso-hecha { display: inline-flex; align-items: center; gap: 5px; color: var(--tinta-2); font-size: 12.5px; cursor: pointer; }
+.repaso-hecha.sugerida { padding: 0 6px; border-radius: 4px; color: var(--aviso); background: var(--aviso-suave); font-weight: 600; }
+.repaso-ver-historial { display: block; margin: 14px 10px 10px; font-size: 12.5px; }
+.repaso-historial { margin-bottom: 6px; }
+.dialogo .repaso-pie { margin: 0 auto 0 0; align-self: center; }
+.dialogo-repaso .dialogo-botones button { flex: none; white-space: nowrap; }
 
 .dialogo .dialogo-error { margin: 0 0 12px; padding: 6px 10px; border-radius: 6px; color: var(--aviso); background: var(--aviso-suave); font-weight: 600; }

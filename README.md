@@ -1,7 +1,8 @@
 # Entregables
 
 Herramienta personal y local para mapear el trabajo pendiente como un árbol de
-entregables: qué es crítico, qué falta definir y cuánto esfuerzo hay confirmado.
+entregables: qué es crítico, qué falta definir, cuánto esfuerzo falta y si
+llega a su fecha.
 
 Es un servidor mínimo en Node y una página HTML con JavaScript. No tiene
 dependencias, no tiene paso de build y no hace ninguna petición a internet.
@@ -34,13 +35,14 @@ la IP de la máquina virtual de WSL.
 
 - **Gestión**: tabla-árbol editable. Crear raíz e hijos, renombrar, mover entre
   hermanos, cambiar de padre, eliminar, despriorizar (el botón ⊘ de la fila), y
-  el detalle del entregable seleccionado (fecha tentativa, personas, nota,
+  el detalle del entregable seleccionado (días que faltan y estimación inicial,
+  duración, paralelizable, fecha tentativa y si llega, personas, nota,
   dependencias, lo que falta para terminarlo, padre).
 - **Mapa**: el mismo árbol dibujado, con las dependencias como flechas. Es de
   solo lectura; un doble clic lleva al entregable en Gestión.
 
-Las dos comparten el resumen general, la exportación a Markdown y lo que
-decide qué se ve, que se suma entre sí:
+Las dos comparten el resumen general, la exportación a Markdown, «Copiar
+resumen» y lo que decide qué se ve, que se suma entre sí:
 
 - **Filtros**: todos, criticidad Alta, por definir y para empezar. «Para
   empezar» deja las hojas pendientes que no esperan a nada; en Gestión las
@@ -51,6 +53,20 @@ decide qué se ve, que se suma entre sí:
 
 El botón **Personas** abre la lista de personas: agregarlas, cambiarles el
 nombre, eliminarlas y ver cuánto tiene asignado cada una.
+
+El botón **Repaso** abre la lista de las hojas pendientes, de la fecha más
+cercana a la más lejana, para poner al día cuánto le falta a cada una. Intro da
+la hoja por revisada y pasa a la siguiente; «Sigue igual» hace lo mismo sin
+tocar el número. Debajo van las ramas con fecha y si llegan. Arriba se ve qué
+cambió desde el último repaso: avance, reestimación y alcance. Los cambios se
+guardan solos; «Terminar repaso» anota además los totales del día en el
+historial, que es contra lo que compara el repaso siguiente.
+
+**Copiar resumen** deja en el portapapeles un texto para compartir fuera de la
+herramienta, por chat o por correo: si llega a su fecha, cuánto trabajo falta y
+qué está sin definir. El del resumen general cubre todas las raíces; el del
+detalle (y el de la ficha del mapa), el entregable seleccionado con sus hijos
+directos.
 
 La **nota** de un entregable se escribe en un diálogo aparte, con sitio para
 una nota larga y, al lado, cómo queda. Admite un formato mínimo:
@@ -77,6 +93,9 @@ Un documento con una lista plana; el árbol sale del campo `padre`.
       "criticidad": "alta",
       "urgencia": "media",
       "dias": 30,
+      "estimacionInicial": null,
+      "revisadoEl": null,
+      "paralelizable": false,
       "fechaTentativa": "2027-03-31T18:00",
       "desgloseIncompleto": true,
       "hecho": false,
@@ -85,7 +104,11 @@ Un documento con una lista plana; el árbol sale del campo `padre`.
       "dependeDe": [],
       "asignados": ["ana"]
     }
-  ]
+  ],
+  "repasos": [
+    { "fecha": "2026-12-10T16:40", "faltan": 38, "sinDefinir": 2, "hechos": 4, "despriorizados": 5, "avance": 6, "reestimacion": 1, "alcance": 3 }
+  ],
+  "fotoDeRepaso": { "fecha": "2026-12-10T16:40", "hojas": { "web-textos": 6, "web-estilos": null } }
 }
 ```
 
@@ -96,7 +119,10 @@ Un documento con una lista plana; el árbol sale del campo `padre`.
 | `nombre` | texto | |
 | `criticidad` | `alta`, `media`, `baja` o `null` | La propia. `null` hereda la del padre. |
 | `urgencia` | `alta`, `media`, `baja` o `null` | No se hereda. |
-| `dias` | número ≥ 0 o `null` | En una hoja, el estimado en días de esfuerzo. En un entregable con hijos, un objetivo que no se suma. |
+| `dias` | número ≥ 0 o `null` | En una hoja, los días de esfuerzo que le faltan. En un entregable con hijos, un objetivo que no se suma. |
+| `estimacionInicial` | número ≥ 0 o `null` | Lo que se estimó al principio para la hoja. Se fija sola la primera vez que cambian sus días y ya no se mueve. Con `null` vale lo que diga `dias`. |
+| `revisadoEl` | `"AAAA-MM-DDTHH:MM"` o `null` | Cuándo se puso al día por última vez lo que le falta a la hoja, en hora local. |
+| `paralelizable` | booleano | En una hoja: se puede hacer a la vez que lo demás paralelizable. En una rama: toda ella se hace a la vez que lo demás. Solo cambia la duración. |
 | `fechaTentativa` | `"AAAA-MM-DDTHH:00"` o `null` | Fecha tentativa de finalización, en hora local. La hora solo puede ser `09`, `14` o `18`. |
 | `desgloseIncompleto` | booleano | A la rama todavía le faltan hojas por identificar. Solo cuenta si tiene hijos. |
 | `hecho` | booleano | Marcado como hecho. En una rama cubre todo lo que cuelga de ella. |
@@ -108,14 +134,22 @@ Un documento con una lista plana; el árbol sale del campo `padre`.
 Cada persona de `personas` tiene un `id` único y un `nombre`. Los entregables
 la nombran por su id: por eso cambiarle el nombre lo cambia en todas partes.
 
+`repasos` es el historial: una línea de totales por cada repaso terminado, del
+más antiguo al más nuevo. `avance`, `reestimacion` y `alcance` comparan con el
+repaso anterior y son `null` en el primero. Se conservan los últimos 250.
+`fotoDeRepaso` guarda los días que le faltaban a cada hoja pendiente en el
+último repaso, y solo en el último: cada repaso la reemplaza. Las dos cosas se
+pueden borrar del archivo sin romper nada; solo se pierde la comparación con el
+pasado.
+
 El orden entre hermanos es el orden en la lista. `revision` sube en cada
 guardado y sirve para no pisar cambios hechos desde otra pestaña. Al escribir el
 archivo a mano se pueden omitir los campos opcionales, también la lista de
-personas; en un entregable solo `id` es obligatorio.
+personas y los repasos; en un entregable solo `id` es obligatorio.
 
 Nada de lo calculado se guarda: criticidad efectiva, situación (hecho,
-despriorizado o pendiente), sumas, bloqueos, personas involucradas y caminos se
-derivan al cargar.
+despriorizado o pendiente), sumas, duración, plazos, bloqueos, personas
+involucradas y caminos se derivan al cargar.
 
 Si el archivo no es JSON válido o no cumple el modelo, la página avisa, no deja
 editar y el archivo no se toca.
@@ -130,22 +164,52 @@ editar y el archivo no se toca.
 | Horas que se pueden elegir en la fecha tentativa y cómo se escribe | `lib/fechas.js` |
 | Formato de las notas y ayudas para escribirlas | `lib/notas.js` |
 | Qué entra en la suma de una rama y en el resumen; cuándo algo está bloqueado | `lib/sumas.js`, función `derivar` |
+| Cuál es la estimación inicial de una hoja y cuándo se fija | `lib/reglas.js`, funciones `estimacionDe` y `estimacionAlCambiarDias` |
+| Cómo se calcula la duración: qué va en fila y qué en paralelo | `lib/reglas.js`, funciones `duracionDeHoja`, `duracionDeRama` y `aporteDeRama` |
+| Qué es un día hábil y cuántos hay entre dos momentos | `lib/fechas.js`, función `diasHabilesEntre` |
+| Cuándo algo llega a su fecha, llega justo o no llega | `lib/plazo.js`, función `plazosDe` |
+| Qué entra en un repaso, qué se anota y cómo se reparte el cambio entre avance, reestimación y alcance | `lib/repaso.js` |
 | Qué dependencias son válidas; validación del archivo | `lib/arbol.js` |
 | Qué muestra cada filtro y cómo busca la búsqueda | `lib/filtros.js` |
 | Orden de la lista «Para empezar» | `lib/filtros.js`, función `ordenarParaEmpezar` |
 | Qué hace falta para terminar un entregable y cuál es su cadena más larga | `lib/camino.js`, función `caminoHasta` |
-| Nombres de persona válidos; qué pasa al renombrar o eliminar; qué cuenta como carga de una persona | `lib/personas.js` |
+| Nombres de persona válidos; qué pasa al renombrar o eliminar; qué cuenta como carga de una persona; cuándo se avisa de una persona repetida en trabajos paralelos | `lib/personas.js` |
 | Qué personas muestra cada entregable | `lib/sumas.js`, función `derivar` |
 | Formato de la exportación | `lib/markdown.js` |
+| Qué dice el resumen en texto para compartir | `lib/resumen.js` |
 
 Las reglas en vigor:
 
-- Solo las hojas se estiman. Una hoja sin estimado es "no definida": no suma,
-  solo se cuenta.
-- Cada rama muestra la suma de sus hojas pendientes, por ejemplo
-  `34 d confirmados + 3 hojas no definidas`.
-- Lo hecho sale de las sumas. Una rama queda hecha si se marca o si todos sus
-  hijos lo están y su desglose no está incompleto.
+- Solo las hojas se estiman. Los días de una hoja son los que le **faltan**, y
+  se van poniendo al día. Una hoja sin días es "no definida": no suma, solo se
+  cuenta.
+- La **estimación inicial** de una hoja se fija sola la primera vez que cambian
+  sus días (vale lo que tenía, o lo que se le pone si no tenía nada) y después
+  solo cambia si se corrige a mano en el detalle. No se compara con lo que
+  falta: son cosas distintas.
+- Cada rama muestra la suma de lo que les falta a sus hojas pendientes, por
+  ejemplo `34 d confirmados + 3 hojas no definidas`.
+- Lo hecho sale de las sumas. A una hoja hecha no le falta nada, y en «hechos»
+  cuenta por su estimación inicial; si se desmarca, vuelve a faltarle lo que le
+  faltaba. Una rama queda hecha si se marca o si todos sus hijos lo están y su
+  desglose no está incompleto.
+- La **duración** es lo que tarda lo pendiente contando lo que se hace a la
+  vez; la suma sigue siendo el esfuerzo. Tiene dos partes: lo que va en fila,
+  que se suma, y lo paralelizable, de lo que cuenta solo lo más largo. Una hoja
+  paralelizable y sin bloquear pone sus días en paralelo; cualquier otra, en
+  fila. Una rama suma lo que sus hijos tienen en fila, se queda con el mayor de
+  lo que tienen en paralelo y sube esas dos partes a su padre tal cual.
+- Una hoja bloqueada va en fila aunque esté marcada como paralelizable, hasta
+  que se hace lo que espera. Así nunca sale una duración más corta de lo real,
+  aunque a veces salga algo más larga.
+- Una rama marcada como paralelizable sube entera en paralelo: sirve para la
+  cola de trabajo de una persona, que por dentro va en fila y por fuera se
+  superpone con las demás. No vale mientras la rama esté bloqueada o algo de
+  ella espere a algo de fuera.
+- Sin nada marcado como paralelizable, la duración es igual a la suma. Con
+  hojas no definidas o ramas incompletas es un mínimo ("al menos").
+- La duración no mira a las personas. Si una misma persona está en dos trabajos
+  que la duración da por superpuestos, la rama que los reúne lleva un aviso.
 - Lo despriorizado ya no se tiene que hacer: sigue en su sitio en el árbol,
   pero no suma días, no cuenta como hoja no definida ni como hecho, y no
   bloquea a lo que dependía de él. Despriorizar una rama cubre todo lo que
@@ -153,8 +217,22 @@ Las reglas en vigor:
   como despriorizado. Los días de lo despriorizado se muestran aparte.
 - Los hijos despriorizados no cuentan para su rama: queda hecha cuando lo están
   los demás, y despriorizada cuando lo están todos.
-- La fecha tentativa no cambia ninguna cuenta ni ningún orden. Se resalta
-  cuando ya pasó y el entregable sigue pendiente.
+- La fecha tentativa no cambia ninguna cuenta. Ordena el repaso, y de ella sale
+  el **plazo** de lo pendiente: lo que necesita contra los días hábiles que
+  quedan. «Necesita» es su duración o, si es más larga, la cadena de lo que
+  tiene que esperar. Con eso el plazo dice si llega, si llega justo (menos de un
+  día hábil de margen), si no llega, si ya pasó o si no se sabe porque faltan
+  hojas por definir. Es un mínimo: no sabe cuándo se empieza ni si las personas
+  están libres.
+- Un día hábil va de lunes a viernes, de 9am a 6pm; la mañana (hasta las 2pm) y
+  la tarde valen medio día cada una. De hoy cuenta lo que queda de jornada. No
+  se cuentan feriados.
+- El repaso reparte el cambio de lo que falta en tres: **avance** (hojas hechas
+  y hojas a las que les falta menos), **reestimación** (hojas a las que les
+  falta más, o que pasaron de no estar definidas a estarlo) y **alcance** (hojas
+  nuevas menos las eliminadas, las despriorizadas y las que se desglosaron en
+  hijos). Una bajada siempre cuenta como avance: no se distingue el trabajo
+  hecho de una estimación corregida a la baja.
 - Una dependencia bloquea mientras siga pendiente, y el bloqueo de una rama
   alcanza a lo que cuelga de ella. No se admiten dependencias con un ancestro o
   un descendiente, ni bloqueos circulares.
@@ -181,7 +259,7 @@ Las reglas en vigor:
 server.js      punto de entrada
 servidor/      HTTP y archivo de datos (app.js, almacen.js)
 lib/           lógica pura, compartida por el servidor, las pruebas y la página
-public/        la página: app.js (estado y guardado), vista-gestion.js, vista-mapa.js, vista-personas.js, vista-nota.js
+public/        la página: app.js (estado y guardado), vista-gestion.js, vista-mapa.js, vista-personas.js, vista-nota.js, vista-repaso.js
 test/          pruebas con el runner de Node
 ejemplo/       datos inventados para probar
 datos/         tus datos (ignorada por git)

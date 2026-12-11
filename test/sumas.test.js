@@ -5,6 +5,8 @@ import { completar, normalizar, validar } from '../lib/arbol.js';
 import { derivar, formatoDias, textoSuma } from '../lib/sumas.js';
 import { filtrar, hayFiltro, ordenarParaEmpezar } from '../lib/filtros.js';
 import { exportarMarkdown } from '../lib/markdown.js';
+import { plazosDe } from '../lib/plazo.js';
+import { lineaDeRepaso } from '../lib/repaso.js';
 
 const ejemplo = async () => {
   const texto = await readFile(new URL('../ejemplo/entregables.ejemplo.json', import.meta.url), 'utf8');
@@ -274,7 +276,7 @@ test('markdown: exporta resumen y árbol con casillas, herencia, sumas, dependen
   assert.match(md, /\| Criticidad Alta \| 14 d \| 2 \| 1 \|/);
   assert.ok(
     md.includes(
-      '- [ ] **Renovación del sitio web** — criticidad Alta · urgencia Media · fecha tentativa 31 mar 2027 6pm · objetivo 30 d · suma: 13 d confirmados + 1 hoja no definida · desglose incompleto',
+      '- [ ] **Renovación del sitio web** — criticidad Alta · urgencia Media · fecha tentativa 31 mar 2027 6pm · objetivo 30 d · suma: 13 d confirmados + 1 hoja no definida · duración 9 d · desglose incompleto',
     ),
   );
   assert.ok(md.includes('  > Datos inventados para probar la herramienta.'));
@@ -283,7 +285,11 @@ test('markdown: exporta resumen y árbol con casillas, herencia, sumas, dependen
   assert.ok(md.includes('  - [ ] **Contenido** — criticidad Alta (heredada) · urgencia Media · suma: 6 d confirmados · personas: Marta'));
   assert.ok(exportarMarkdown(entregables).includes('· personas: ana, luis'), 'sin la lista de personas escribe sus ids');
   assert.ok(md.includes('- [ ] Boletín interno — criticidad Baja · urgencia Baja · sin estimar'));
-  assert.ok(md.includes('    - [ ] Maqueta de la portada — criticidad Alta (heredada) · urgencia Alta · fecha tentativa 8 ene 2027 9am · 4 d · personas: Ana'));
+  assert.ok(md.includes('    - [ ] Maqueta de la portada — criticidad Alta (heredada) · urgencia Alta · fecha tentativa 8 ene 2027 9am · 4 d · paralelizable · personas: Ana'));
+  assert.ok(
+    md.includes('    - [ ] Reescribir los textos de las páginas principales — criticidad Alta (heredada) · urgencia Media · fecha tentativa 15 ene 2027 2pm · faltan 6 d de 8 d estimados · paralelizable · personas: Marta'),
+    'una hoja a la que le falta otra cosa que lo estimado dice las dos',
+  );
   assert.ok(md.includes('    - [ ] ~~Vídeo de presentación~~ — despriorizado · criticidad Alta (heredada) · urgencia Baja · 5 d'), 'lo despriorizado va tachado');
 });
 
@@ -311,4 +317,44 @@ test('markdown: árbol vacío y caracteres especiales', () => {
   assert.match(exportarMarkdown([]), /_No hay entregables\._/);
   const md = exportarMarkdown([completar({ id: 'a', nombre: 'Informe *final* [v2]', dias: 1 })]);
   assert.ok(md.includes('Informe \\*final\\* \\[v2\\]'));
+});
+
+test('markdown: una hoja hecha dice lo que se estimó, y una rama su duración cuando no es la suma', () => {
+  const md = exportarMarkdown(
+    [
+      { id: 'p', nombre: 'P' },
+      { id: 'a', padre: 'p', nombre: 'A', dias: 1, estimacionInicial: 5, hecho: true },
+      { id: 'b', padre: 'p', nombre: 'B', dias: 3, paralelizable: true },
+      { id: 'c', padre: 'p', nombre: 'C', dias: 2, paralelizable: true },
+      { id: 'q', nombre: 'Q' },
+      { id: 'd', padre: 'q', nombre: 'D', dias: 2 },
+    ].map(completar),
+  );
+  assert.ok(md.includes('  - [x] A — 5 d'));
+  assert.ok(md.includes('- [ ] **P** — suma: 5 d confirmados · duración 3 d'));
+  assert.ok(md.includes('  - [ ] B — 3 d · paralelizable'));
+  assert.ok(md.includes('- [ ] **Q** — suma: 2 d confirmados\n'), 'sin nada en paralelo no repite la suma');
+});
+
+test('ejemplo: duración, plazos y cambios desde el último repaso', async () => {
+  const doc = await ejemplo();
+  const derivados = derivar(doc.entregables);
+  assert.deepEqual(derivados.porId.get('web').duracion, { enFila: 3, enParalelo: 6, dias: 9 });
+  assert.deepEqual(derivados.porId.get('mudanza').duracion, { enFila: 3, enParalelo: 2, dias: 5 });
+  assert.deepEqual(derivados.resumen.duracion, { enFila: 6, enParalelo: 6, dias: 12 });
+  assert.deepEqual(lineaDeRepaso(doc, '2026-12-10T10:00', derivados), {
+    fecha: '2026-12-10T10:00',
+    faltan: 19,
+    sinDefinir: 3,
+    hechos: 2,
+    despriorizados: 5,
+    avance: 2,
+    reestimacion: 0,
+    alcance: 0,
+  });
+  const plazos = plazosDe(derivados, '2026-12-10T10:00');
+  assert.deepEqual([...plazos.keys()], ['web', 'web-textos', 'web-maqueta']);
+  assert.equal(plazos.get('web-maqueta').estado, 'llega');
+  assert.equal(plazos.get('web').estado, 'por-definir');
+  assert.equal(plazosDe(derivados, '2027-01-05T09:00').get('web-maqueta').estado, 'no-llega', 'el martes 5 a las 9am quedan 3 días hábiles para 4 d');
 });

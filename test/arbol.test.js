@@ -102,6 +102,9 @@ test('normalizar: rellena los campos opcionales omitidos', () => {
     criticidad: null,
     urgencia: null,
     dias: null,
+    estimacionInicial: null,
+    revisadoEl: null,
+    paralelizable: false,
     fechaTentativa: null,
     desgloseIncompleto: false,
     hecho: false,
@@ -111,6 +114,33 @@ test('normalizar: rellena los campos opcionales omitidos', () => {
     asignados: [],
   });
   assert.deepEqual(normal.personas, [], 'un documento sin personas vale como una lista vacía');
+  assert.deepEqual(normal.repasos, [], 'un documento sin repasos vale como una lista vacía');
+  assert.equal(normal.fotoDeRepaso, null);
+  assert.deepEqual(documentoVacio(), { version: 1, revision: 0, personas: [], entregables: [], repasos: [], fotoDeRepaso: null });
+});
+
+test('validar: la estimación inicial, el momento de la revisión y la marca de paralelizable', () => {
+  const con = (campos) => validar(doc([completar({ id: 'a', ...campos })]));
+  assert.deepEqual(con({ estimacionInicial: 5, revisadoEl: '2026-12-10T16:40', paralelizable: true }), []);
+  assert.match(con({ estimacionInicial: -1 })[0], /«estimacionInicial»/);
+  assert.match(con({ estimacionInicial: '5' })[0], /«estimacionInicial»/);
+  assert.match(con({ revisadoEl: '2026-12-10' })[0], /«revisadoEl»/);
+  assert.match(con({ revisadoEl: '2026-02-30T10:00' })[0], /«revisadoEl»/);
+  assert.match(con({ paralelizable: 'sí' })[0], /«paralelizable»/);
+});
+
+test('validar: los repasos y la foto del último', () => {
+  const repaso = { fecha: '2026-12-10T16:40', faltan: 38, sinDefinir: 2, hechos: 4, despriorizados: 0, avance: null, reestimacion: null, alcance: null };
+  const con = (extra) => validar({ ...doc([completar({ id: 'a' })]), ...extra });
+  assert.deepEqual(con({ repasos: [repaso, { ...repaso, avance: 6, reestimacion: -1.5, alcance: 3 }], fotoDeRepaso: { fecha: '2026-12-10T16:40', hojas: { a: 3, b: null } } }), []);
+  assert.deepEqual(con({ repasos: [], fotoDeRepaso: null }), []);
+  assert.match(con({ repasos: {} })[0], /«repasos» debe ser una lista/);
+  assert.match(con({ repasos: [{ ...repaso, fecha: 'ayer' }] })[0], /Repaso n.º 1: «fecha»/);
+  assert.match(con({ repasos: [{ ...repaso, faltan: -1 }] })[0], /«faltan»/);
+  assert.match(con({ repasos: [{ ...repaso, sinDefinir: 1.5 }] })[0], /«sinDefinir»/);
+  assert.match(con({ repasos: [{ ...repaso, avance: 'mucho' }] })[0], /«avance»/);
+  assert.match(con({ fotoDeRepaso: { fecha: '2026-12-10T16:40' } })[0], /«fotoDeRepaso»/);
+  assert.match(con({ fotoDeRepaso: { fecha: '2026-12-10T16:40', hojas: { a: 'tres' } } })[0], /«fotoDeRepaso.hojas»/);
 });
 
 test('crear: agrega como último hijo y mantiene el orden en profundidad', () => {
