@@ -3,10 +3,11 @@
 
 import { ancestros, descendientes } from '/lib/arbol.js';
 import { hayFiltro } from '/lib/filtros.js';
+import { esRaizPrivada } from '/lib/privado.js';
 import { DEFINICION_CRITICIDAD, DEFINICION_URGENCIA, ETIQUETAS, estimacionDe } from '/lib/reglas.js';
 import { formatoDias, textoSuma } from '/lib/sumas.js';
 import { h, pintarEn, s } from './dom.js';
-import { caminoQueMostrar, chipDeFecha, chipDeUrgencia, clasesDeCriticidad, duracionQueMostrar, fechaQueMostrar, inicialesDePersonas, nombreDe, notaConFormato, origenDeCriticidad, pastillaDeCriticidad, rutaDe, sumaCorta, textoDeCadena, textoDePersonas, textoDeSolape, textoDeTodo } from './piezas.js';
+import { QUE_ES_PRIVADA, caminoQueMostrar, chipDeFecha, chipDeTag, chipDeUrgencia, clasesDeCriticidad, duracionQueMostrar, fechaQueMostrar, inicialesDePersonas, nombreDe, notaConFormato, origenDeCriticidad, pastillaDeCriticidad, rutaDe, sumaCorta, textoDeCadena, textoDePersonas, textoDeSolape, textoDeTodo } from './piezas.js';
 
 // Medidas del dibujo, en píxeles a escala 1. Las de la tarjeta deben coincidir con `.nodo` en estilos.css.
 const ANCHO = 264;
@@ -167,6 +168,7 @@ export function crearMapa(seccion, { acciones }) {
     const info = porId.get(id);
     const nombre = nombreDe(e);
     const pendienteSinEstimar = info.esHoja && info.pendiente && e.dias === null;
+    const tag = estado.tags.get(e.tag);
 
     let pie;
     if (info.despriorizado) pie = info.suma.despriorizados > 0 ? `despriorizado · ${formatoDias(info.suma.despriorizados)}` : 'despriorizado';
@@ -186,8 +188,10 @@ export function crearMapa(seccion, { acciones }) {
           pendienteSinEstimar && 'sin-estimar',
           !estado.filtrado.coincidencias.has(id) && 'contexto',
           estado.seleccion === id && 'seleccionado',
+          tag && 'con-tag',
         ],
-        style: { left: `${x}px`, top: `${y}px` },
+        // La tarjeta toma el color de su tag, como la fila en Gestión.
+        style: { left: `${x}px`, top: `${y}px`, ...(tag && { '--tag': tag.color }) },
         dataset: { id },
         tabindex: '0',
         role: 'button',
@@ -220,6 +224,7 @@ export function crearMapa(seccion, { acciones }) {
         pastillaDeCriticidad(info.criticidad),
         chipDeUrgencia(e.urgencia),
         info.bloqueado && h('span', { class: 'marca bloqueado' }, 'bloqueado'),
+        esRaizPrivada(e) && h('span', { class: 'marca privado', title: QUE_ES_PRIVADA }, 'privada'),
       ),
       h(
         'div',
@@ -311,7 +316,7 @@ export function crearMapa(seccion, { acciones }) {
       return posicion.has(id) ? id : (ancestros(indice, id).find((ancestro) => posicion.has(ancestro)) ?? null);
     };
     const yaDibujadas = new Set();
-    for (const e of estado.doc.entregables) {
+    for (const e of estado.docALaVista.entregables) {
       for (const dependencia of e.dependeDe) {
         const de = dibujado(dependencia);
         const a = dibujado(e.id);
@@ -371,7 +376,7 @@ export function crearMapa(seccion, { acciones }) {
     const { valor, origen } = info.criticidad;
     const heredadaDe = origen === 'heredada' ? ` de «${nombreDe(indice.porId.get(origenDeCriticidad(indice, id, valor)))}»` : '';
     const esperaA = [...info.bloqueadoPor, ...info.bloqueoHeredado];
-    const dependientes = estado.doc.entregables.filter((otro) => otro.dependeDe.includes(id)).map((otro) => otro.id);
+    const dependientes = estado.docALaVista.entregables.filter((otro) => otro.dependeDe.includes(id)).map((otro) => otro.id);
     const camino = caminoQueMostrar(estado.derivados, id);
     const fecha = fechaQueMostrar(e, estado.plazos.get(id), estado.ahora);
     const estimacion = estimacionDe(e);
@@ -394,9 +399,11 @@ export function crearMapa(seccion, { acciones }) {
       h(
         'dl',
         dato('Estado', situacion),
+        esRaizPrivada(e) && dato('Privada', QUE_ES_PRIVADA),
         fecha && dato('Fecha tentativa', fecha.larga, fecha.plazo && h('br'), fecha.plazo && h('span', { class: ['plazo', fecha.estado] }, fecha.plazo)),
         dato('Criticidad', pastillaDeCriticidad(info.criticidad), valor ? ` ${origen}${heredadaDe}. ${DEFINICION_CRITICIDAD[valor]}` : null),
         dato('Urgencia', e.urgencia ? `${ETIQUETAS[e.urgencia]}. ${DEFINICION_URGENCIA[e.urgencia]}` : 'Sin definir'),
+        estado.tags.has(e.tag) && dato('Tag', chipDeTag(estado.tags.get(e.tag))),
         info.esHoja
           ? [
               info.pendiente && dato('Faltan', e.dias === null ? 'Sin estimar' : formatoDias(e.dias)),

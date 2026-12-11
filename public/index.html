@@ -24,10 +24,12 @@
     <input type="search" id="buscar" class="buscar" placeholder="Buscar por nombre…" aria-label="Buscar por nombre" autocomplete="off" spellcheck="false">
     <select id="filtro-persona" class="filtro-persona" aria-label="Filtrar por persona" title="Ver solo lo asignado a una persona" hidden></select>
     <label class="conmutador" title="Oculta lo hecho y lo despriorizado"><input type="checkbox" id="solo-pendientes"> Solo pendientes</label>
+    <label class="conmutador" id="conmutador-privadas" title="Oculta las raíces privadas y todo lo que cuelga de ellas: no se ven ni cuentan en nada" hidden><input type="checkbox" id="ocultar-privadas"> Ocultar privadas</label>
     <span class="espacio"></span>
     <span id="estado-guardado" class="estado-guardado" role="status"></span>
     <button type="button" id="abrir-repaso" title="Poner al día cuánto le falta a cada hoja y ver si llega a su fecha">Repaso</button>
     <button type="button" id="abrir-personas" title="Agregar, renombrar o eliminar personas">Personas</button>
+    <button type="button" id="abrir-tags" title="Crear tags con nombre y color, cambiarlos o eliminarlos">Tags</button>
     <button type="button" id="exportar" title="Descargar todo el árbol en Markdown">Exportar</button>
     <button type="button" id="crear-raiz" class="primario">+ Raíz</button>
   </header>
@@ -59,6 +61,10 @@
 
   <dialog id="dialogo-personas" class="dialogo dialogo-personas" aria-label="Personas">
     <div id="personas-cuerpo"></div>
+  </dialog>
+
+  <dialog id="dialogo-tags" class="dialogo dialogo-tags" aria-label="Tags">
+    <div id="tags-cuerpo"></div>
   </dialog>
 
   <dialog id="dialogo-repaso" class="dialogo dialogo-repaso" aria-label="Repaso">

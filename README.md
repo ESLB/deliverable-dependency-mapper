@@ -36,7 +36,7 @@ la IP de la máquina virtual de WSL.
 - **Gestión**: tabla-árbol editable. Crear raíz e hijos, renombrar, mover entre
   hermanos, cambiar de padre, eliminar, despriorizar (el botón ⊘ de la fila), y
   el detalle del entregable seleccionado (días que faltan y estimación inicial,
-  duración, paralelizable, fecha tentativa y si llega, personas, nota,
+  duración, paralelizable, fecha tentativa y si llega, tag, personas, nota,
   dependencias, lo que falta para terminarlo, padre).
 - **Mapa**: el mismo árbol dibujado, con las dependencias como flechas. Es de
   solo lectura; un doble clic lleva al entregable en Gestión.
@@ -51,8 +51,21 @@ resumen» y lo que decide qué se ve, que se suma entre sí:
 - **Persona**: solo lo asignado a una persona.
 - **Solo pendientes**: oculta lo hecho y lo despriorizado.
 
+Una raíz se puede marcar como **privada** en su detalle, y la marca cubre todo
+lo que cuelga de ella. Mientras haya alguna, la barra ofrece **Ocultar
+privadas**: con eso puesto, lo privado no se ve ni cuenta en nada de lo que
+muestra o saca la página (las dos vistas, el resumen general, Repaso, Personas,
+«Copiar resumen» y la exportación). Sirve para compartir la pantalla. La
+preferencia se recuerda al recargar; los datos guardados no cambian.
+
 El botón **Personas** abre la lista de personas: agregarlas, cambiarles el
 nombre, eliminarlas y ver cuánto tiene asignado cada una.
+
+El botón **Tags** abre la lista de tags: cada uno tiene un nombre y un color, y
+se pueden agregar, cambiar y eliminar. En el detalle de un entregable se elige
+su tag; su fila en Gestión y su tarjeta en el Mapa toman ese color, y el nombre
+del tag va debajo del nombre del entregable. Sirven para organizar a la vista:
+no cuentan en nada.
 
 El botón **Repaso** abre la lista de las hojas pendientes, de la fecha más
 cercana a la más lejana, para poner al día cuánto le falta a cada una. Intro da
@@ -85,6 +98,7 @@ Un documento con una lista plana; el árbol sale del campo `padre`.
   "version": 1,
   "revision": 12,
   "personas": [{ "id": "ana", "nombre": "Ana" }],
+  "tags": [{ "id": "diseno", "nombre": "Diseño", "color": "#8b5cf6" }],
   "entregables": [
     {
       "id": "web",
@@ -100,9 +114,11 @@ Un documento con una lista plana; el árbol sale del campo `padre`.
       "desgloseIncompleto": true,
       "hecho": false,
       "despriorizado": false,
+      "privado": false,
       "nota": "",
       "dependeDe": [],
-      "asignados": ["ana"]
+      "asignados": ["ana"],
+      "tag": "diseno"
     }
   ],
   "repasos": [
@@ -127,12 +143,18 @@ Un documento con una lista plana; el árbol sale del campo `padre`.
 | `desgloseIncompleto` | booleano | A la rama todavía le faltan hojas por identificar. Solo cuenta si tiene hijos. |
 | `hecho` | booleano | Marcado como hecho. En una rama cubre todo lo que cuelga de ella. |
 | `despriorizado` | booleano | Ya no se tiene que hacer. Sigue en su sitio, pero no cuenta. En una rama cubre todo lo que cuelga de ella. |
+| `privado` | booleano | Raíz privada: se esconde, con todo lo que cuelga de ella, mientras está puesto «Ocultar privadas». Solo puede ser `true` en una raíz. |
 | `nota` | texto | Ayuda memoria, con negrita (`**así**`) y viñetas (líneas que empiezan por `- `). |
 | `dependeDe` | lista de ids | Lo que tiene que estar hecho antes. |
 | `asignados` | lista de ids de personas | Quién se encarga. Vale en hojas y en ramas. |
+| `tag` | id de un tag o `null` | El tag que le da su color. Vale en hojas y en ramas, y no se hereda. |
 
 Cada persona de `personas` tiene un `id` único y un `nombre`. Los entregables
 la nombran por su id: por eso cambiarle el nombre lo cambia en todas partes.
+
+Cada tag de `tags` tiene un `id` único, un `nombre` y un `color` escrito como
+`"#8b5cf6"`. Los entregables también lo nombran por su id: cambiarle el nombre
+o el color lo cambia en todos los que lo llevan.
 
 `repasos` es el historial: una línea de totales por cada repaso terminado, del
 más antiguo al más nuevo. `avance`, `reestimacion` y `alcance` comparan con el
@@ -144,8 +166,8 @@ pasado.
 
 El orden entre hermanos es el orden en la lista. `revision` sube en cada
 guardado y sirve para no pisar cambios hechos desde otra pestaña. Al escribir el
-archivo a mano se pueden omitir los campos opcionales, también la lista de
-personas y los repasos; en un entregable solo `id` es obligatorio.
+archivo a mano se pueden omitir los campos opcionales, también las listas de
+personas y de tags y los repasos; en un entregable solo `id` es obligatorio.
 
 Nada de lo calculado se guarda: criticidad efectiva, situación (hecho,
 despriorizado o pendiente), sumas, duración, plazos, bloqueos, personas
@@ -170,11 +192,14 @@ editar y el archivo no se toca.
 | Cuándo algo llega a su fecha, llega justo o no llega | `lib/plazo.js`, función `plazosDe` |
 | Qué entra en un repaso, qué se anota y cómo se reparte el cambio entre avance, reestimación y alcance | `lib/repaso.js` |
 | Qué dependencias son válidas; validación del archivo | `lib/arbol.js` |
+| Qué es privado y cómo queda el documento al ocultarlo | `lib/privado.js` |
 | Qué muestra cada filtro y cómo busca la búsqueda | `lib/filtros.js` |
 | Orden de la lista «Para empezar» | `lib/filtros.js`, función `ordenarParaEmpezar` |
 | Qué hace falta para terminar un entregable y cuál es su cadena más larga | `lib/camino.js`, función `caminoHasta` |
 | Nombres de persona válidos; qué pasa al renombrar o eliminar; qué cuenta como carga de una persona; cuándo se avisa de una persona repetida en trabajos paralelos | `lib/personas.js` |
 | Qué personas muestra cada entregable | `lib/sumas.js`, función `derivar` |
+| Nombres y colores de tag válidos; qué pasa al cambiar o eliminar un tag; qué colores se proponen para uno nuevo | `lib/tags.js` |
+| Cuánto tiñe un tag la fila y la tarjeta | `public/estilos.css`, reglas `.fila.con-tag` y `.nodo.con-tag` |
 | Formato de la exportación | `lib/markdown.js` |
 | Qué dice el resumen en texto para compartir | `lib/resumen.js` |
 
@@ -236,6 +261,19 @@ Las reglas en vigor:
 - Una dependencia bloquea mientras siga pendiente, y el bloqueo de una rama
   alcanza a lo que cuelga de ella. No se admiten dependencias con un ancestro o
   un descendiente, ni bloqueos circulares.
+- Solo una raíz se marca como **privada**, y con ella lo es todo lo que cuelga.
+  Al colgar una raíz privada de otro entregable pierde la marca: pasa a ser tan
+  privada como su raíz nueva.
+- Con «Ocultar privadas» puesto, la página trabaja como si lo privado no
+  existiera: no suma, no dura, no carga a nadie y no bloquea, así que lo que
+  esperaba a algo privado se ve como si no esperara a nada. Lo que se copia y
+  se exporta en ese momento tampoco lo trae. Sin ponerlo, todo sale entero.
+- Los cambios se hacen siempre sobre todos los datos. Con lo privado oculto,
+  cambiar las dependencias de un entregable conserva las que apuntan a algo
+  oculto, y subir o bajar una raíz la pasa de largo de las raíces ocultas.
+- El repaso con lo privado oculto lista y compara solo lo que se ve, y no
+  enseña el historial, cuyos totales son de todo el trabajo. «Terminar repaso»
+  anota siempre los totales de todo, también de lo oculto.
 - «Para empezar» ordena por urgencia, luego por criticidad efectiva y luego por
   el orden del árbol. La urgencia no se hereda: una hoja sin urgencia va después
   de las que tienen alguna.
@@ -252,6 +290,13 @@ Las reglas en vigor:
   personas cuenta entera para cada una, y estar en una rama no suma días.
 - Eliminar a una persona la quita de todos los entregables. Dos personas no
   pueden llamarse igual, sin distinguir mayúsculas ni tildes.
+- Un entregable lleva un tag o ninguno. El tag es solo suyo: no pasa a lo que
+  cuelga de él ni le viene de su padre, y un hijo nuevo nace sin tag.
+- Los tags no entran en ninguna cuenta ni cambian el orden: solo dan color. La
+  exportación a Markdown dice el tag de cada entregable; «Copiar resumen», no.
+- Eliminar un tag deja sin tag a los entregables que lo llevaban. Dos tags no
+  pueden llamarse igual, sin distinguir mayúsculas ni tildes; sí pueden
+  compartir color.
 
 ## Estructura
 
@@ -259,7 +304,7 @@ Las reglas en vigor:
 server.js      punto de entrada
 servidor/      HTTP y archivo de datos (app.js, almacen.js)
 lib/           lógica pura, compartida por el servidor, las pruebas y la página
-public/        la página: app.js (estado y guardado), vista-gestion.js, vista-mapa.js, vista-personas.js, vista-nota.js, vista-repaso.js
+public/        la página: app.js (estado y guardado), vista-gestion.js, vista-mapa.js, vista-personas.js, vista-tags.js, vista-nota.js, vista-repaso.js
 test/          pruebas con el runner de Node
 ejemplo/       datos inventados para probar
 datos/         tus datos (ignorada por git)

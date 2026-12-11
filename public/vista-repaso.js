@@ -52,7 +52,7 @@ function comparacion(doc, linea, anioActual, ahora) {
 export function pintarRepaso(cuerpo, contexto) {
   const { estado, acciones } = contexto;
   const { indice, porId } = estado.derivados;
-  const { doc, ahora } = estado;
+  const { docALaVista: doc, ahora } = estado;
   const anioActual = Number(ahora.slice(0, 4));
   // Las hojas que entraron al abrir el repaso siguen en la lista aunque dejen de estar pendientes: se pueden desmarcar.
   const hojas = estado.repaso.ids.filter((id) => porId.has(id));

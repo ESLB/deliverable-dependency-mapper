@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   actualizar,
+  agregarDependencia,
   ancestros,
   cambiarPadre,
   candidatosADependencia,
@@ -15,6 +16,7 @@ import {
   mover,
   normalizar,
   nuevoId,
+  quitarDependencia,
   validar,
 } from '../lib/arbol.js';
 
@@ -109,14 +111,17 @@ test('normalizar: rellena los campos opcionales omitidos', () => {
     desgloseIncompleto: false,
     hecho: false,
     despriorizado: false,
+    privado: false,
     nota: '',
     dependeDe: [],
     asignados: [],
+    tag: null,
   });
   assert.deepEqual(normal.personas, [], 'un documento sin personas vale como una lista vacía');
+  assert.deepEqual(normal.tags, [], 'un documento sin tags vale como una lista vacía');
   assert.deepEqual(normal.repasos, [], 'un documento sin repasos vale como una lista vacía');
   assert.equal(normal.fotoDeRepaso, null);
-  assert.deepEqual(documentoVacio(), { version: 1, revision: 0, personas: [], entregables: [], repasos: [], fotoDeRepaso: null });
+  assert.deepEqual(documentoVacio(), { version: 1, revision: 0, personas: [], tags: [], entregables: [], repasos: [], fotoDeRepaso: null });
 });
 
 test('validar: la estimación inicial, el momento de la revisión y la marca de paralelizable', () => {
@@ -211,4 +216,42 @@ test('candidatos: a padre excluye al subárbol; a dependencia excluye lo que rom
   // «a1» no puede depender de su padre, de su hijo ni de «a2», que ya depende de él.
   assert.deepEqual(candidatosADependencia(lista, 'a1'), ['b']);
   assert.deepEqual(candidatosADependencia(lista, 'a2'), ['a1x', 'b']);
+});
+
+test('mover: pasa de largo a los hermanos ocultos', () => {
+  // Raíces: a, b, c, d; b y c no se ven.
+  const lista = [...base(), completar({ id: 'c', nombre: 'C' }), completar({ id: 'd', nombre: 'D' })];
+  const ocultos = new Set(['b', 'c']);
+  const raices = (nueva) => indexar(nueva).hijos.get(null);
+  assert.deepEqual(raices(mover(lista, 'a', 1, ocultos)), ['b', 'c', 'd', 'a'], 'queda al otro lado del primero que se ve');
+  assert.deepEqual(raices(mover(lista, 'd', -1, ocultos)), ['d', 'a', 'b', 'c']);
+  assert.deepEqual(ids(mover(lista, 'a', 1, ocultos)).slice(-4), ['a', 'a1', 'a1x', 'a2'], 'lleva su subárbol');
+  assert.equal(mover(lista, 'a', 1, new Set(['b', 'c', 'd'])), lista, 'si en ese sentido solo hay ocultos, no se mueve');
+});
+
+test('privado: solo vale en una raíz', () => {
+  assert.deepEqual(validar(doc(actualizar(base(), 'a', { privado: true }))), []);
+  assert.throws(() => actualizar(base(), 'a1', { privado: true }), /raíz/);
+  assert.throws(() => crear(base(), { id: 'z', padre: 'a', privado: true }), /raíz/);
+  assert.match(validar(doc(base().map((e) => (e.id === 'a1' ? { ...e, privado: true } : e))))[0], /privado/);
+  assert.match(validar(doc(base().map((e) => (e.id === 'a' ? { ...e, privado: 'sí' } : e))))[0], /privado/);
+});
+
+test('cambiarPadre: una raíz privada deja de serlo al colgarla de otro', () => {
+  const lista = actualizar(base(), 'b', { privado: true });
+  const movida = cambiarPadre(lista, 'b', 'a');
+  assert.equal(indexar(movida).porId.get('b').privado, false);
+  assert.deepEqual(validar(doc(movida)), []);
+  assert.equal(indexar(cambiarPadre(movida, 'b', null)).porId.get('b').privado, false, 'al volver a ser raíz no recupera la marca');
+});
+
+test('agregarDependencia y quitarDependencia: de una en una, con las mismas reglas', () => {
+  const lista = agregarDependencia(base(), 'a2', 'b');
+  assert.deepEqual(indexar(lista).porId.get('a2').dependeDe, ['b']);
+  assert.equal(agregarDependencia(lista, 'a2', 'b'), lista, 'ya la tenía');
+  assert.deepEqual(indexar(agregarDependencia(lista, 'a2', 'a1')).porId.get('a2').dependeDe, ['b', 'a1']);
+  assert.throws(() => agregarDependencia(lista, 'a2', 'a'), /ancestro/);
+  assert.throws(() => agregarDependencia(lista, 'a2', 'no-existe'), /No existe/);
+  assert.deepEqual(indexar(quitarDependencia(lista, 'a2', 'b')).porId.get('a2').dependeDe, []);
+  assert.equal(quitarDependencia(lista, 'a2', 'a1'), lista, 'no la tenía');
 });

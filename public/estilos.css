@@ -118,6 +118,8 @@ button.peligro:hover:not(:disabled) { background: var(--alta); color: #fff; }
 .filtro-persona.activo { border-color: var(--acento); background: var(--acento-suave); font-weight: 600; }
 
 .conmutador { display: inline-flex; align-items: center; gap: 5px; color: var(--tinta-2); cursor: pointer; }
+/* Mientras oculta algo se nota: lo que se ve no es todo. */
+.conmutador.activo { color: var(--acento); font-weight: 600; }
 
 /* Ancho fijo: que el texto cambie al guardar no debe mover ni partir la barra. */
 .estado-guardado { flex: none; width: 142px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; color: var(--tinta-2); font-size: 13px; }
@@ -198,6 +200,7 @@ button.peligro:hover:not(:disabled) { background: var(--alta); color: #fff; }
 }
 .marca.bloqueado, .marca.incompleto { color: var(--aviso); background: var(--aviso-suave); font-weight: 600; }
 .marca.despriorizado { background: transparent; box-shadow: inset 0 0 0 1px var(--linea-fuerte); font-style: italic; }
+.marca.privado { background: transparent; box-shadow: inset 0 0 0 1px var(--linea-fuerte); }
 .marca.fecha { color: var(--tinta); font-variant-numeric: tabular-nums; }
 /* Fecha a la que algo pendiente no llega, o que ya pasó. Donde hay sitio lo dice también con texto. */
 .marca.fecha:is(.vencida, .no-llega) { color: var(--alta); background: transparent; box-shadow: inset 0 0 0 1px var(--alta); font-weight: 600; }
@@ -206,6 +209,13 @@ button.peligro:hover:not(:disabled) { background: var(--alta); color: #fff; }
 .plazo:is(.vencida, .no-llega) { color: var(--alta); font-weight: 600; }
 .plazo.justo { color: var(--aviso); font-weight: 600; }
 button.marca { border: 0; cursor: pointer; }
+
+/* Tags. El color lo elige quien crea el tag, así que nunca va de fondo de un
+   texto tal cual: tiñe la superficie, y el nombre va con la tinta de siempre.
+   `--tag` es ese color y lo pone la página en la fila, la tarjeta o la marca. */
+.marca.tag { display: inline-flex; align-items: center; gap: 5px; max-width: 120px; color: var(--tinta); background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tag) 55%, var(--linea-fuerte)); }
+.marca.tag::before, .tag-de-fila::before, .tag-muestra { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--tag); }
+.tag-texto { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 button.marca:hover:not(:disabled) { background: var(--linea); color: var(--tinta); }
 
 /* Nota con formato: párrafos, negrita y viñetas. */
@@ -308,6 +318,11 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 1
 /* Lo despriorizado no va tachado como lo hecho: va en cursiva y lleva su marca. */
 .fila.despriorizado .nombre { font-style: italic; color: var(--tinta-2); }
 .fila:is(.hecho, .despriorizado) :is(.c-criticidad, .c-urgencia, .c-personas, .c-dias, .c-suma) { opacity: 0.5; }
+/* La fila con tag va teñida de su color; algo más al pasar por encima o al
+   seleccionarla, que además conserva su banda a la izquierda. */
+.fila.con-tag { --tinte: color-mix(in srgb, var(--tag) 17%, var(--superficie)); background: var(--tinte); }
+.fila.con-tag:is(:hover, .seleccionada) { --tinte: color-mix(in srgb, var(--tag) 30%, var(--superficie)); }
+.fila.con-tag .c-acciones { background: var(--tinte); }
 
 /* Todo se alinea con la línea del nombre; debajo de él puede ir una segunda línea con la fecha. */
 .celda-nombre { display: flex; align-items: flex-start; gap: 6px; padding-left: calc(var(--nivel) * 22px); overflow: hidden; }
@@ -323,6 +338,7 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 1
 .fecha-de-fila > span + span { white-space: nowrap; }
 .fecha-de-fila:is(.vencida, .no-llega) { color: var(--alta); font-weight: 600; }
 .fecha-de-fila.justo { color: var(--aviso); font-weight: 600; }
+.tag-de-fila { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; font-weight: 600; }
 .paralelo-de-fila { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--dependencia); }
 .paralelo-de-fila.en-fila { color: var(--tinta-2); font-style: italic; }
 
@@ -408,7 +424,10 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 1
 .cadena-nombre { margin-right: 4px; }
 .cadena-dias { color: var(--tinta-2); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 button.enlace { padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--acento); text-align: left; text-decoration: underline; text-underline-offset: 2px; }
-.gestionar-personas { margin-top: 5px; font-size: 12.5px; }
+.gestionar-personas, .gestionar-tags { margin-top: 5px; font-size: 12.5px; }
+.tag-campo { display: flex; align-items: center; gap: 7px; }
+.tag-muestra { width: 13px; height: 13px; }
+.tag-muestra.sin-tag { background: transparent; border: 1px dashed var(--linea-fuerte); }
 button.enlace:hover:not(:disabled) { background: transparent; filter: brightness(1.15); }
 
 .detalle-pie { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--linea); }
@@ -482,6 +501,7 @@ button.enlace:hover:not(:disabled) { background: transparent; filter: brightness
 .nodo.despriorizado .nodo-nombre { font-style: italic; }
 .nodo.despriorizado .nodo-suma { font-style: italic; }
 .nodo.contexto { opacity: 0.5; }
+.nodo.con-tag { background: color-mix(in srgb, var(--tag) 17%, var(--superficie)); }
 .nodo.seleccionado { outline: 2.5px solid var(--acento); outline-offset: 1px; }
 .nodo.relacionado:not(.seleccionado) { outline: 2px solid var(--dependencia); outline-offset: 1px; }
 .nodo-cabecera { display: flex; align-items: center; gap: 6px; }
@@ -559,6 +579,16 @@ button.enlace:hover:not(:disabled) { background: transparent; filter: brightness
 .persona-carga { flex: 1; min-width: 0; color: var(--tinta-2); font-size: 12.5px; }
 .persona-nueva { display: flex; gap: 8px; margin-bottom: 12px; }
 .persona-nueva input { flex: 1; min-width: 0; }
+/* Diálogo de tags: como el de personas, con el color delante del nombre. */
+.dialogo-tags { width: min(520px, 92vw); max-width: none; }
+.tags { list-style: none; margin: 0 0 12px; padding: 0; max-height: 46vh; overflow: auto; border-top: 1px solid var(--linea); }
+.tags li { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--linea); }
+.tags .tags-vacio { padding: 14px 0; color: var(--tinta-2); }
+.tag-color { flex: none; width: 34px; height: 28px; padding: 2px; border: 1px solid var(--linea-fuerte); border-radius: 5px; background: var(--superficie); cursor: pointer; }
+.tag-nombre { flex: 1; min-width: 0; padding: 4px 8px; border: 1px solid var(--linea-fuerte); border-radius: 5px; background: var(--superficie); }
+.tags .tag-nombre { flex: 0 1 220px; font-weight: 600; }
+.tag-uso { flex: 1; min-width: 0; color: var(--tinta-2); font-size: 12.5px; }
+.tag-nuevo { display: flex; gap: 8px; margin-bottom: 12px; }
 /* Diálogo de la nota: el campo para escribir y, al lado, cómo queda. */
 .dialogo-nota { width: min(1040px, 94vw); max-width: none; }
 .nota-cuerpo { display: flex; flex-direction: column; height: min(640px, 76vh); }

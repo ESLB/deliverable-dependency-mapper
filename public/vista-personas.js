@@ -26,7 +26,7 @@ function textoDeCarga(carga) {
 // Las piezas del diálogo llevan `data-id` para que un repintado las reconozca
 // aunque cambie lo que hay antes: así el campo en el que se escribe no se pierde.
 export function pintarPersonas(cuerpo, { estado, acciones }) {
-  const carga = cargaPorPersona(estado.doc, estado.derivados);
+  const carga = cargaPorPersona(estado.docALaVista, estado.derivados);
   const personas = ordenarPersonas(estado.doc.personas);
 
   /** Anota el resultado de una acción (null o el mensaje del rechazo) y repinta. Devuelve si se aplicó. */

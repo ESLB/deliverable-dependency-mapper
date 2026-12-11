@@ -1,16 +1,18 @@
 // Estado de la página, carga y guardado, y la barra superior. Las dos vistas
 // reciben el estado y un conjunto de acciones; ninguna toca los datos por su cuenta.
 
-import { actualizar, ancestros, cambiarPadre, crear, descendientes, eliminar, mover, nuevoId } from '/lib/arbol.js';
+import { actualizar, agregarDependencia, ancestros, cambiarPadre, crear, descendientes, eliminar, mover, nuevoId, quitarDependencia } from '/lib/arbol.js';
 import { FILTROS, filtrar, hayFiltro } from '/lib/filtros.js';
 import { momentoLocal } from '/lib/fechas.js';
 import { exportarMarkdown } from '/lib/markdown.js';
 import { agregarPersona, asignar, desasignar, eliminarPersona, ordenarPersonas, renombrarPersona, solapesDePersonas } from '/lib/personas.js';
 import { plazosDe } from '/lib/plazo.js';
+import { documentoSinPrivados, esRaizPrivada, idsPrivados } from '/lib/privado.js';
 import { anotarDias, anotarRepaso, darPorRevisado, hojasPorRepasar } from '/lib/repaso.js';
 import { CRITICIDAD_RAIZ_NUEVA } from '/lib/reglas.js';
 import { resumenes } from '/lib/resumen.js';
 import { derivar, formatoDias } from '/lib/sumas.js';
+import { agregarTag, cambiarTag, eliminarTag, ponerTag } from '/lib/tags.js';
 import { h, pintarEn } from './dom.js';
 import { nombreDe } from './piezas.js';
 import { pintarGestion } from './vista-gestion.js';
@@ -18,6 +20,7 @@ import { crearMapa } from './vista-mapa.js';
 import { pintarNota } from './vista-nota.js';
 import { limpiarErrorDePersonas, pintarPersonas } from './vista-personas.js';
 import { pintarRepaso } from './vista-repaso.js';
+import { pintarTags, reiniciarDialogoDeTags } from './vista-tags.js';
 
 const CLAVE_UI = 'entregables.ui.v1';
 const VISTAS = ['gestion', 'mapa'];
@@ -27,11 +30,22 @@ const ESPERA_DE_REINTENTO = 3000;
 const $ = (id) => document.getElementById(id);
 
 const estado = {
-  /** El documento tal como se guarda. null mientras no se pudo cargar. */
+  /** El documento tal como se guarda. null mientras no se pudo cargar. Los cambios se hacen siempre sobre él. */
   doc: null,
+  /**
+   * El documento como se muestra: `doc`, o `doc` sin lo privado mientras está
+   * puesto «Ocultar privadas» (ver `documentoSinPrivados`). Todo lo que se ve o
+   * sale de la página (vistas, resumen, repaso, exportación) se lee de aquí.
+   */
+  docALaVista: null,
+  /** Ids de lo que hay en `doc` y no en `docALaVista`. */
+  ocultos: new Set(),
+  /** Los datos derivados de `docALaVista`. */
   derivados: null,
   /** id → nombre de las personas del documento. */
   nombresDePersonas: new Map(),
+  /** id → tag ({id, nombre, color}) de los tags del documento. */
+  tags: new Map(),
   filtrado: null,
   seleccion: null,
   /** Id del entregable cuya nota está abierta en su diálogo, o null. */
@@ -55,12 +69,14 @@ const estado = {
 
 function cargarUi() {
   // `busqueda` y `persona` no se guardan: al recargar se empieza sin buscar y viendo a todas las personas.
-  const ui = { vista: 'gestion', filtro: 'todos', busqueda: '', persona: '', soloPendientes: false, colapsadosGestion: new Set(), colapsadosMapa: new Set() };
+  const ui = { vista: 'gestion', filtro: 'todos', busqueda: '', persona: '', soloPendientes: false, ocultarPrivadas: false, colapsadosGestion: new Set(), colapsadosMapa: new Set() };
   try {
     const guardada = JSON.parse(localStorage.getItem(CLAVE_UI)) ?? {};
     if (VISTAS.includes(guardada.vista)) ui.vista = guardada.vista;
     if (FILTROS.includes(guardada.filtro)) ui.filtro = guardada.filtro;
     ui.soloPendientes = guardada.soloPendientes === true;
+    // Se recuerda: recargar la página mientras se comparte la pantalla no debe enseñar lo privado.
+    ui.ocultarPrivadas = guardada.ocultarPrivadas === true;
     ui.colapsadosGestion = new Set(guardada.colapsadosGestion ?? []);
     ui.colapsadosMapa = new Set(guardada.colapsadosMapa ?? []);
   } catch {
@@ -107,10 +123,13 @@ function mostrarGuardado(situacion) {
 }
 
 function recalcular() {
-  estado.derivados = derivar(estado.doc.entregables);
+  estado.ocultos = estado.ui.ocultarPrivadas ? idsPrivados(estado.doc.entregables) : new Set();
+  estado.docALaVista = documentoSinPrivados(estado.doc, estado.ocultos);
+  estado.derivados = derivar(estado.docALaVista.entregables);
   estado.solapes = solapesDePersonas(estado.derivados);
   estado.nombresDePersonas = new Map(estado.doc.personas.map((p) => [p.id, p.nombre]));
   if (!estado.nombresDePersonas.has(estado.ui.persona)) estado.ui.persona = '';
+  estado.tags = new Map(estado.doc.tags.map((tag) => [tag.id, tag]));
   estado.filtrado = filtrar(estado.derivados, estado.ui);
   if (estado.seleccion && !estado.derivados.porId.has(estado.seleccion)) estado.seleccion = null;
 }
@@ -211,6 +230,16 @@ window.addEventListener('beforeunload', (evento) => {
 // ---------------------------------------------------------------------------
 
 /**
+ * El mensaje de un rechazo, listo para mostrarse. Las reglas se comprueban con
+ * el documento entero, así que un rechazo puede nombrar algo oculto (un bloqueo
+ * circular que pasa por algo privado, por ejemplo): en ese caso se dice sin nombres.
+ */
+function sinNombrarLoOculto(mensaje) {
+  const nombraAlgoOculto = estado.doc.entregables.some((e) => estado.ocultos.has(e.id) && mensaje.includes(`«${e.nombre || e.id}»`));
+  return nombraAlgoOculto ? 'No se puede: lo impide algo privado, que ahora está oculto.' : mensaje;
+}
+
+/**
  * Aplica un cambio puro al documento, sin avisar ni repintar.
  * @returns {string|null} null si se aplicó, o el mensaje de la regla que lo rechazó
  */
@@ -220,7 +249,7 @@ function intentar(cambio) {
   try {
     nuevo = cambio(estado.doc);
   } catch (error) {
-    return error.message;
+    return sinNombrarLoOculto(error.message);
   }
   if (nuevo !== estado.doc) {
     estado.doc = nuevo;
@@ -290,7 +319,19 @@ const acciones = {
   /** Lo que le falta a la hoja sigue igual: solo anota que se revisó ahora. */
   darPorRevisado: (id) => mutar((lista) => darPorRevisado(lista, id, momentoLocal(new Date()))),
 
-  mover: (id, delta) => mutar((lista) => mover(lista, id, delta)),
+  /** Entre los hermanos que se ven: pasa de largo a las raíces privadas ocultas. */
+  mover: (id, delta) => mutar((lista) => mover(lista, id, delta, estado.ocultos)),
+
+  // Las dependencias se cambian de una en una y por id: la lista que se ve de un
+  // entregable puede no tener las que apuntan a algo oculto, y no hay que perderlas.
+  agregarDependencia: (id, otro) => mutar((lista) => agregarDependencia(lista, id, otro)),
+  quitarDependencia: (id, otro) => mutar((lista) => quitarDependencia(lista, id, otro)),
+
+  /** Marca o desmarca una raíz como privada. */
+  marcarPrivada(id, privada) {
+    if (!mutar((lista) => actualizar(lista, id, { privado: privada }))) return;
+    if (privada && estado.ui.ocultarPrivadas) avisar('Ahora es privada y queda oculta. Para verla, quita «Ocultar privadas».');
+  },
 
   cambiarPadre(id, padre) {
     if (!mutar((lista) => cambiarPadre(lista, id, padre))) return;
@@ -374,6 +415,37 @@ const acciones = {
     cambiarUi({ persona: id });
   },
 
+  /** Le pone un tag al entregable en lugar del que tuviera; `null` se lo quita. */
+  ponerTag: (id, tag) => mutarDoc((doc) => ponerTag(doc, id, tag)),
+
+  // Las tres que siguen las usa el diálogo de tags y, como las de personas,
+  // devuelven null o el mensaje del rechazo para que lo muestre él.
+  agregarTag: (nombre, color) => intentar((doc) => agregarTag(doc, { id: nuevoId(doc.tags), nombre, color })),
+
+  cambiarTag: (id, cambios) => intentar((doc) => cambiarTag(doc, id, cambios)),
+
+  async eliminarTag(id) {
+    // Se cuentan todos, también los ocultos: la eliminación los deja a todos sin tag.
+    const cuantos = estado.doc.entregables.filter((e) => e.tag === id).length;
+    if (cuantos > 0) {
+      const confirmado = await confirmar({
+        titulo: `¿Eliminar el tag «${estado.tags.get(id).nombre}»?`,
+        mensaje: `${cuantos === 1 ? 'El entregable que lo lleva se quedará' : `Los ${cuantos} entregables que lo llevan se quedarán`} sin tag. No se puede deshacer.`,
+        aceptar: 'Eliminar',
+      });
+      if (!confirmado) return null;
+    }
+    return intentar((doc) => eliminarTag(doc, id));
+  },
+
+  abrirTags() {
+    reiniciarDialogoDeTags();
+    $('dialogo-tags').showModal();
+    programarPintado();
+  },
+
+  cerrarTags: () => $('dialogo-tags').close(),
+
   /** Abre el diálogo para leer y escribir la nota de un entregable. */
   abrirNota(id) {
     if (estado.bloqueo) return;
@@ -400,11 +472,14 @@ const acciones = {
 
   cerrarRepaso: () => $('dialogo-repaso').close(),
 
-  /** Anota los totales de hoy en el historial, para comparar la próxima vez, y cierra. */
+  /**
+   * Anota los totales de hoy en el historial, para comparar la próxima vez, y cierra.
+   * Lo anotado es siempre de todo el trabajo, también de lo oculto; el aviso dice lo que se ve.
+   */
   terminarRepaso() {
     if (!mutarDoc((doc) => anotarRepaso(doc, momentoLocal(new Date())))) return;
     $('dialogo-repaso').close();
-    avisar(`Repaso anotado: faltan ${formatoDias(estado.doc.repasos.at(-1).faltan)}.`);
+    avisar(`Repaso anotado: faltan ${formatoDias(estado.derivados.resumen.total.confirmados)}.`);
   },
 
   /** Copia al portapapeles el resumen en texto de un entregable con sus hijos o, sin `id`, el de todas las raíces. */
@@ -460,6 +535,10 @@ function pintar() {
   for (const boton of $('vistas').children) boton.setAttribute('aria-pressed', String(boton.dataset.vista === ui.vista));
   for (const boton of $('filtros').children) boton.setAttribute('aria-pressed', String(boton.dataset.filtro === ui.filtro));
   $('solo-pendientes').checked = ui.soloPendientes;
+  // El conmutador solo aparece si hay algo que ocultar.
+  $('conmutador-privadas').hidden = !estado.doc?.entregables.some(esRaizPrivada);
+  $('conmutador-privadas').classList.toggle('activo', ui.ocultarPrivadas);
+  $('ocultar-privadas').checked = ui.ocultarPrivadas;
   if ($('buscar').value !== ui.busqueda) $('buscar').value = ui.busqueda;
   const personas = estado.doc ? ordenarPersonas(estado.doc.personas) : [];
   $('filtro-persona').hidden = personas.length === 0;
@@ -479,13 +558,14 @@ function pintar() {
   $('vista-gestion').hidden = !hayDatos || ui.vista !== 'gestion';
   $('vista-mapa').hidden = !hayDatos || ui.vista !== 'mapa';
   $('resumen').hidden = !hayDatos;
-  for (const id of ['abrir-repaso', 'abrir-personas', 'exportar', 'crear-raiz']) $(id).disabled = !hayDatos || Boolean(estado.bloqueo);
+  for (const id of ['abrir-repaso', 'abrir-personas', 'abrir-tags', 'exportar', 'crear-raiz']) $(id).disabled = !hayDatos || Boolean(estado.bloqueo);
   if (!hayDatos) return;
 
   pintarResumen();
   if (ui.vista === 'gestion') pintarGestion(zonas, contexto);
   else mapa.pintar(contexto);
   if ($('dialogo-personas').open) pintarPersonas($('personas-cuerpo'), contexto);
+  if ($('dialogo-tags').open) pintarTags($('tags-cuerpo'), contexto);
   if ($('dialogo-nota').open) pintarNota($('nota-cuerpo'), contexto);
   if ($('dialogo-repaso').open) pintarRepaso($('repaso-cuerpo'), contexto);
 
@@ -634,9 +714,18 @@ $('filtros').addEventListener('click', (evento) => {
 
 $('solo-pendientes').addEventListener('change', (evento) => cambiarUi({ soloPendientes: evento.target.checked }));
 
+// No es un filtro más: cambia el documento que se muestra, así que todo se calcula de nuevo.
+$('ocultar-privadas').addEventListener('change', (evento) => {
+  estado.ui.ocultarPrivadas = evento.target.checked;
+  if (estado.doc) recalcular();
+  programarPintado();
+});
+
 $('filtro-persona').addEventListener('change', (evento) => cambiarUi({ persona: evento.target.value }));
 
 $('abrir-personas').addEventListener('click', acciones.abrirPersonas);
+
+$('abrir-tags').addEventListener('click', acciones.abrirTags);
 
 $('abrir-repaso').addEventListener('click', acciones.abrirRepaso);
 
@@ -662,7 +751,7 @@ $('buscar').addEventListener('keydown', (evento) => {
 $('crear-raiz').addEventListener('click', () => crearEntregable(null));
 
 $('exportar').addEventListener('click', () => {
-  const markdown = exportarMarkdown(estado.doc.entregables, { personas: estado.doc.personas });
+  const markdown = exportarMarkdown(estado.docALaVista.entregables, { personas: estado.doc.personas, tags: estado.doc.tags });
   const direccion = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }));
   const enlace = h('a', { href: direccion, download: 'entregables.md' });
   document.body.append(enlace);

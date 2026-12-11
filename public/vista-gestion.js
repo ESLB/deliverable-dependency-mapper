@@ -4,10 +4,12 @@ import { candidatosADependencia, candidatosAPadre } from '/lib/arbol.js';
 import { ETIQUETA_DE_HORA, HORAS, HORA_POR_DEFECTO, componerFecha, partesDeFecha } from '/lib/fechas.js';
 import { hayFiltro, ordenarParaEmpezar } from '/lib/filtros.js';
 import { ordenarPersonas } from '/lib/personas.js';
+import { esRaizPrivada } from '/lib/privado.js';
 import { DEFINICION_CRITICIDAD, DEFINICION_URGENCIA, ETIQUETAS, NIVELES, estimacionDe, pesoNivel } from '/lib/reglas.js';
 import { formatoDias, textoSuma } from '/lib/sumas.js';
+import { ordenarTags } from '/lib/tags.js';
 import { h, pintarEn } from './dom.js';
-import { caminoQueMostrar, chipsDePersonas, clasesDeCriticidad, diasEscritos, duracionQueMostrar, fechaQueMostrar, lineaDeFecha, nombreDe, notaConFormato, origenDeCriticidad, resumenDeNota, rutaDe, textoDeCadena, textoDeRevision, textoDeSolape, textoDeTodo, tituloDeCriticidad } from './piezas.js';
+import { QUE_ES_PRIVADA, caminoQueMostrar, chipsDePersonas, clasesDeCriticidad, diasEscritos, duracionQueMostrar, fechaQueMostrar, lineaDeFecha, lineaDeTag, nombreDe, notaConFormato, origenDeCriticidad, resumenDeNota, rutaDe, textoDeCadena, textoDeRevision, textoDeSolape, textoDeTodo, tituloDeCriticidad } from './piezas.js';
 
 const DE_MAYOR_A_MENOR = [...NIVELES].reverse();
 
@@ -81,6 +83,15 @@ function controles(id, prefijo, { estado, acciones }) {
         'aria-label': 'Despriorizado',
         dataset: foco('despriorizado'),
         onchange: (evento) => acciones.actualizar(id, { despriorizado: evento.target.checked }),
+      }),
+
+    privado: () =>
+      h('input', {
+        type: 'checkbox',
+        checked: e.privado,
+        'aria-label': 'Privada',
+        dataset: foco('privado'),
+        onchange: (evento) => acciones.marcarPrivada(id, evento.target.checked),
       }),
 
     criticidad: () => {
@@ -230,6 +241,7 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
   const bloqueos = [...info.bloqueadoPor, ...info.bloqueoHeredado].map((d) => nombreDe(indice.porId.get(d)));
   const ruta = enLista ? rutaDe(indice, id).join(' › ') : '';
   const fecha = fechaQueMostrar(e, estado.plazos.get(id), estado.ahora);
+  const tag = estado.tags.get(e.tag);
   // Lo marcado como paralelizable solo cuenta en paralelo mientras no espere a nada.
   const marcadoParalelo = info.pendiente && e.paralelizable;
   const alternador = info.esHoja
@@ -261,7 +273,10 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
         info.despriorizado && 'despriorizado',
         !estado.filtrado.coincidencias.has(id) && 'contexto',
         estado.seleccion === id && 'seleccionada',
+        tag && 'con-tag',
       ],
+      // La fila toma el color de su tag (ver `.fila.con-tag` en estilos.css).
+      style: tag && { '--tag': tag.color },
       dataset: { id },
       onclick: () => acciones.seleccionar(id),
       onfocusin: () => acciones.seleccionar(id),
@@ -274,15 +289,16 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
         { class: 'celda-nombre', style: { '--nivel': enLista ? '0' : String(info.profundidad) } },
         !enLista && alternador,
         c.hecho(),
-        // La fecha y lo paralelizable van en una segunda línea, debajo del nombre, para no quitarle sitio.
+        // El tag, la fecha y lo paralelizable van en una segunda línea, debajo del nombre, para no quitarle sitio.
         h(
           'div',
           { class: 'nombre-y-fecha' },
           c.nombre(),
-          (fecha || marcadoParalelo) &&
+          (tag || fecha || marcadoParalelo) &&
             h(
               'span',
               { class: 'bajo-el-nombre' },
+              tag && lineaDeTag(tag),
               fecha && lineaDeFecha(fecha),
               marcadoParalelo &&
                 h(
@@ -295,6 +311,7 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
         ruta && h('span', { class: 'ruta-en-lista', title: ruta }, ruta),
         info.bloqueado && h('span', { class: 'marca bloqueado', title: `Espera a: ${bloqueos.join(', ')}` }, 'bloqueado'),
         info.despriorizado && h('span', { class: 'marca despriorizado', title: MOTIVO_DE_DESPRIORIZADO[info.motivoDespriorizado] ?? QUE_ES_DESPRIORIZAR }, 'despriorizado'),
+        esRaizPrivada(e) && h('span', { class: 'marca privado', title: QUE_ES_PRIVADA }, 'privada'),
         e.nota.trim() &&
           h('button', { type: 'button', class: 'marca con-nota', title: `Nota: ${resumenDeNota(e.nota)}`, 'aria-label': 'Abrir la nota', onclick: () => acciones.abrirNota(id) }, '✎'),
       ),
@@ -481,6 +498,36 @@ function campoDeNota(id, { estado, acciones }) {
   );
 }
 
+/** El tag del entregable, con lo necesario para ponerle otro o quitárselo. */
+function campoDeTag(id, { estado, acciones }) {
+  const tag = estado.tags.get(estado.derivados.indice.porId.get(id).tag);
+  const tags = ordenarTags(estado.doc.tags);
+  return campo(
+    'Tag',
+    [
+      h(
+        'div',
+        { class: 'tag-campo' },
+        h('span', { class: ['tag-muestra', !tag && 'sin-tag'], style: tag && { '--tag': tag.color } }),
+        h(
+          'select',
+          {
+            class: 'selector',
+            'aria-label': 'Tag',
+            dataset: { foco: `detalle:${id}:tag` },
+            disabled: tags.length === 0,
+            onchange: (evento) => acciones.ponerTag(id, evento.target.value || null),
+          },
+          h('option', { value: '', selected: !tag }, 'Sin tag'),
+          tags.map((t) => h('option', { value: t.id, selected: t.id === tag?.id }, t.nombre)),
+        ),
+      ),
+      h('button', { type: 'button', class: 'enlace gestionar-tags', onclick: acciones.abrirTags }, 'Gestionar tags'),
+    ],
+    tags.length === 0 ? 'Todavía no hay tags: créalos con «Gestionar tags».' : 'Le da su color a la fila. Es solo de este entregable: no pasa a lo que cuelga de él.',
+  );
+}
+
 /** Las personas asignadas al entregable, con lo necesario para asignar y quitar. */
 function campoDePersonas(id, { estado, acciones }) {
   const { propias, deAbajo } = estado.derivados.porId.get(id).personas;
@@ -583,7 +630,7 @@ function pintarDetalle(detalle, contexto) {
     return;
   }
 
-  const lista = estado.doc.entregables;
+  const lista = estado.docALaVista.entregables;
   const e = indice.porId.get(id);
   const info = porId.get(id);
   const c = controles(id, 'detalle', contexto);
@@ -591,6 +638,8 @@ function pintarDetalle(detalle, contexto) {
   const tipo = e.padre === null ? (info.esHoja ? 'Raíz sin hijos' : 'Raíz') : info.esHoja ? 'Hoja' : 'Rama';
   const conRuta = (otro) => [...rutaDe(indice, otro), nombreDe(indice.porId.get(otro))].join(' › ');
   const dependientes = lista.filter((otro) => otro.dependeDe.includes(id));
+  // Se buscan en el documento entero, para que lo oculto también cuente al evitar bloqueos circulares; se ofrecen solo las que se ven.
+  const dependenciasPosibles = candidatosADependencia(estado.doc.entregables, id).filter((d) => porId.has(d));
 
   pintarEn(
     detalle,
@@ -612,8 +661,17 @@ function pintarDetalle(detalle, contexto) {
       h('label', { class: 'campo-en-linea junto-a-su-ayuda' }, c.despriorizado(), 'Despriorizado'),
       h('p', { class: 'ayuda' }, MOTIVO_DE_DESPRIORIZADO[info.motivoDespriorizado] ?? QUE_ES_DESPRIORIZAR),
     ),
+    // Solo una raíz se marca como privada: la marca cubre todo lo que cuelga de ella.
+    e.padre === null &&
+      h(
+        'div',
+        { class: 'campo' },
+        h('label', { class: 'campo-en-linea junto-a-su-ayuda' }, c.privado(), 'Privada'),
+        h('p', { class: 'ayuda' }, QUE_ES_PRIVADA),
+      ),
     campo('Criticidad', c.criticidad(), textoDeOrigen(indice, e, info)),
     campo('Urgencia', c.urgencia(), e.urgencia ? DEFINICION_URGENCIA[e.urgencia] : 'Sin definir. No se hereda.'),
+    campoDeTag(id, contexto),
     campo(info.esHoja ? 'Días que faltan' : 'Días objetivo', c.dias(), ayudaDeDias(e, info, estado.ahora)),
     info.esHoja &&
       campo(
@@ -650,7 +708,7 @@ function pintarDetalle(detalle, contexto) {
                   class: 'boton-fila',
                   title: 'Quitar la dependencia',
                   'aria-label': 'Quitar la dependencia',
-                  onclick: () => acciones.actualizar(id, { dependeDe: e.dependeDe.filter((x) => x !== d) }),
+                  onclick: () => acciones.quitarDependencia(id, d),
                 }, '✕'),
               ),
             ),
@@ -661,10 +719,10 @@ function pintarDetalle(detalle, contexto) {
             class: 'selector',
             'aria-label': 'Agregar dependencia',
             dataset: { foco: `detalle:${id}:dependencia` },
-            onchange: (evento) => evento.target.value && acciones.actualizar(id, { dependeDe: [...e.dependeDe, evento.target.value] }),
+            onchange: (evento) => evento.target.value && acciones.agregarDependencia(id, evento.target.value),
           },
           h('option', { value: '' }, 'Agregar dependencia…'),
-          candidatosADependencia(lista, id).map((d) => h('option', { value: d }, conRuta(d))),
+          dependenciasPosibles.map((d) => h('option', { value: d }, conRuta(d))),
         ),
       ],
       info.bloqueoHeredado.length > 0
