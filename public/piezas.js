@@ -12,6 +12,8 @@ export const nombreDe = (entregable) => entregable.nombre.trim() || '(sin nombre
 
 export const QUE_ES_PRIVADA = 'Con «Ocultar privadas» puesto, esta raíz y todo lo que cuelga de ella no se ven ni cuentan en nada.';
 
+export const QUE_ES_SEPARADOR = 'Una barra entre esta raíz y la siguiente, para agrupar raíces a la vista. No cuenta en nada.';
+
 /** Nombres de los ancestros, de la raíz hacia abajo. */
 export function rutaDe(indice, id) {
   return ancestros(indice, id)
@@ -214,12 +216,6 @@ export function textoDePersonas(personas, nombres) {
   ]
     .filter(Boolean)
     .join(' ');
-}
-
-/** El tag de un entregable en una marca: un punto de su color y su nombre. `tag` es uno de los del documento; sin él, null. */
-export function chipDeTag(tag) {
-  if (!tag) return null;
-  return h('span', { class: 'marca tag', title: `Tag: ${tag.nombre}`, style: { '--tag': tag.color } }, h('span', { class: 'tag-texto' }, tag.nombre));
 }
 
 /** "AM" para «Ana María», "Lu" para «Luis». */

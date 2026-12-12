@@ -7,7 +7,7 @@
     { "id": "marta", "nombre": "Marta" }
   ],
   "entregables": [
-    { "id": "web", "padre": null, "nombre": "Renovación del sitio web", "criticidad": "alta", "urgencia": "media", "dias": 30, "fechaTentativa": "2027-03-31T18:00", "desgloseIncompleto": true, "nota": "Datos inventados para probar la herramienta." },
+    { "id": "web", "padre": null, "nombre": "Renovación del sitio web", "criticidad": "alta", "urgencia": "media", "dias": 30, "fechaTentativa": "2027-03-31T18:00", "desgloseIncompleto": true, "separador": true, "nota": "Datos inventados para probar la herramienta." },
     { "id": "web-contenido", "padre": "web", "nombre": "Contenido", "urgencia": "media", "asignados": ["marta"] },
     { "id": "web-textos", "padre": "web-contenido", "nombre": "Reescribir los textos de las páginas principales", "urgencia": "media", "dias": 6, "estimacionInicial": 8, "revisadoEl": "2026-12-09T17:30", "paralelizable": true, "fechaTentativa": "2027-01-15T14:00", "asignados": ["marta"] },
     { "id": "web-fotos", "padre": "web-contenido", "nombre": "Sesión de fotos del equipo", "urgencia": "baja", "dias": 2, "hecho": true, "asignados": ["luis"] },

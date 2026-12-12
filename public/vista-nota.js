@@ -53,7 +53,7 @@ export function pintarNota(cuerpo, { estado, acciones }) {
 
   const alEscribir = (evento) => {
     // Se guarda sin repintar la página entera en cada tecla; aquí basta con actualizar cómo queda.
-    acciones.actualizar(id, { nota: evento.target.value }, { silencioso: true });
+    acciones.actualizar(id, { nota: evento.target.value }, { silencioso: true, agrupar: `nota:${id}` });
     pintarEn(cuerpo.querySelector('.nota-vista'), vistaDe(evento.target.value));
   };
 

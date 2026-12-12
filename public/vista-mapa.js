@@ -1,13 +1,14 @@
 // Vista Mapa: el árbol dibujado de izquierda a derecha, con las dependencias
-// como flechas. Es de solo lectura; para editar se salta a Gestión.
+// como flechas. Las tarjetas no se editan ni se arrastran: al seleccionar una,
+// se edita en el panel de detalle, el mismo de Gestión, que app.js pone al lado.
 
 import { ancestros, descendientes } from '/lib/arbol.js';
 import { hayFiltro } from '/lib/filtros.js';
 import { esRaizPrivada } from '/lib/privado.js';
-import { DEFINICION_CRITICIDAD, DEFINICION_URGENCIA, ETIQUETAS, estimacionDe } from '/lib/reglas.js';
+import { raicesConBarraEncima } from '/lib/separadores.js';
 import { formatoDias, textoSuma } from '/lib/sumas.js';
 import { h, pintarEn, s } from './dom.js';
-import { QUE_ES_PRIVADA, caminoQueMostrar, chipDeFecha, chipDeTag, chipDeUrgencia, clasesDeCriticidad, duracionQueMostrar, fechaQueMostrar, inicialesDePersonas, nombreDe, notaConFormato, origenDeCriticidad, pastillaDeCriticidad, rutaDe, sumaCorta, textoDeCadena, textoDePersonas, textoDeSolape, textoDeTodo } from './piezas.js';
+import { QUE_ES_PRIVADA, chipDeFecha, chipDeUrgencia, clasesDeCriticidad, duracionQueMostrar, inicialesDePersonas, nombreDe, pastillaDeCriticidad, sumaCorta } from './piezas.js';
 
 // Medidas del dibujo, en píxeles a escala 1. Las de la tarjeta deben coincidir con `.nodo` en estilos.css.
 const ANCHO = 264;
@@ -15,19 +16,22 @@ const ALTO = 80;
 const SEPARACION_X = 76;
 const SEPARACION_Y = 14;
 const SEPARACION_ENTRE_RAICES = 34;
+/** Lo que se suma a la separación entre dos grupos de raíces (ver lib/separadores.js); la línea va en medio. */
+const SEPARACION_ENTRE_GRUPOS = 46;
 const HOLGURA_DERECHA = 70;
 const MARGEN = 24;
 const ALTURA_DE_FLECHA = 0.74;
 const ZOOM_MINIMO = 0.25;
 const ZOOM_MAXIMO = 2;
 const UMBRAL_DE_ARRASTRE = 4;
+/** Lo que se deja entre la tarjeta seleccionada y el borde del mapa al moverlo para enseñarla. */
+const AIRE_A_LA_VISTA = 16;
 
 const limitar = (valor, minimo, maximo) => Math.min(maximo, Math.max(minimo, valor));
 
 export function crearMapa(seccion, { acciones }) {
   const lienzo = h('div', { class: 'mapa-lienzo' });
   const marco = h('div', { class: 'mapa-marco' }, lienzo);
-  const ficha = h('aside', { class: 'mapa-ficha', 'aria-label': 'Entregable seleccionado', hidden: true });
 
   let camara = { x: MARGEN, y: MARGEN, k: 1 };
   let tamano = { ancho: 0, alto: 0 };
@@ -35,6 +39,10 @@ export function crearMapa(seccion, { acciones }) {
   /** Entregable bajo el puntero; si no hay, se resalta el seleccionado. */
   let sobre = null;
   let ultimo = null;
+  /** La tarjeta seleccionada, dónde está y el tamaño del mapa en el último pintado (ver `seleccionadaALaVista`). */
+  let vistazo = '';
+  /** La tarjeta del último clic, mientras el siguiente puede ser el segundo de un doble clic. */
+  let tarjetaDelClic = null;
 
   // --- Cámara -------------------------------------------------------------
 
@@ -49,6 +57,38 @@ export function crearMapa(seccion, { acciones }) {
     const k = limitar(camara.k * factor, ZOOM_MINIMO, ZOOM_MAXIMO);
     camara = { k, x: px - ((px - camara.x) * k) / camara.k, y: py - ((py - camara.y) * k) / camara.k };
     aplicarCamara();
+  }
+
+  /**
+   * Mueve el mapa lo justo para que la tarjeta de `lugar` (en coordenadas del
+   * dibujo) quede entera a la vista. Si no cabe, manda su esquina de arriba a la izquierda.
+   */
+  function traerALaVista({ x, y }) {
+    const { width, height } = marco.getBoundingClientRect();
+    if (!width) return;
+    const ajuste = (inicio, largo, visible) => {
+      if (inicio + largo > visible - AIRE_A_LA_VISTA) inicio = visible - AIRE_A_LA_VISTA - largo;
+      return inicio < AIRE_A_LA_VISTA ? AIRE_A_LA_VISTA : inicio;
+    };
+    const izquierda = camara.x + x * camara.k;
+    const arriba = camara.y + y * camara.k;
+    camara.x += ajuste(izquierda, ANCHO * camara.k, width) - izquierda;
+    camara.y += ajuste(arriba, ALTO * camara.k, height) - arriba;
+    aplicarCamara();
+  }
+
+  /**
+   * Deja a la vista la tarjeta seleccionada cuando cambia la selección, cuando
+   * la tarjeta cambia de sitio (al editarla desde el detalle) o cuando cambia el
+   * tamaño del mapa (al aparecer o esconderse el detalle). Si no cambió nada de
+   * eso, el mapa se queda donde lo dejó quien lo arrastró.
+   */
+  function seleccionadaALaVista(seleccion, posicion) {
+    const lugar = seleccion === null ? undefined : posicion.get(seleccion);
+    const { width, height } = marco.getBoundingClientRect();
+    const ahora = lugar ? `${seleccion}|${lugar.x}|${lugar.y}|${width}|${height}` : '';
+    if (ahora !== vistazo && lugar) traerALaVista(lugar);
+    vistazo = ahora;
   }
 
   /** 'ancho': que quepa a lo ancho sin achicar demasiado. 'todo': que quepa entero. */
@@ -116,6 +156,29 @@ export function crearMapa(seccion, { acciones }) {
     if (!evento.target.closest('.nodo')) acciones.seleccionar(null);
   });
 
+  // El doble clic en una tarjeta lleva a Gestión. No se usa `dblclick`, que va
+  // adonde cae el segundo clic: el primero selecciona, aparece el detalle, el
+  // mapa se estrecha y la tarjeta puede moverse para seguir a la vista, así que
+  // el segundo puede caer en otra tarjeta o en un control del detalle. Se mira
+  // la cuenta de clics y, si es el segundo tras uno en una tarjeta, no actúa
+  // donde cae: ni enfoca, ni abre un desplegable, ni marca una casilla.
+  const esSegundoClic = (evento) => evento.detail === 2 && tarjetaDelClic !== null && !seccion.hidden;
+  window.addEventListener('mousedown', (evento) => {
+    if (esSegundoClic(evento)) evento.preventDefault();
+  }, true);
+  window.addEventListener('click', (evento) => {
+    if (!esSegundoClic(evento)) {
+      // La tarjeta, si el clic es en una, la anota al llegarle (ver `tarjeta`).
+      tarjetaDelClic = null;
+      return;
+    }
+    const id = tarjetaDelClic;
+    tarjetaDelClic = null;
+    evento.preventDefault();
+    evento.stopPropagation();
+    acciones.irAGestion(id);
+  }, true);
+
   // --- Herramientas y leyenda --------------------------------------------
 
   const boton = (texto, titulo, alPulsar) => h('button', { type: 'button', title: titulo, 'aria-label': titulo, onclick: alPulsar }, texto);
@@ -142,11 +205,11 @@ export function crearMapa(seccion, { acciones }) {
         s('svg', { class: 'leyenda-flecha', width: '34', height: '10', viewBox: '0 0 34 10' }, s('path', { class: 'dependencia', d: 'M1 5H26' }), s('path', { class: 'leyenda-punta', d: 'M25 1L33 5L25 9z' })),
         'A → B: B espera a A',
       ),
-      h('span', { class: 'leyenda-ayuda' }, 'Arrastra para mover · Ctrl + rueda para acercar · doble clic para editar'),
+      h('span', { class: 'leyenda-ayuda' }, 'Arrastra para mover · Ctrl + rueda para acercar · doble clic para ir a Gestión'),
     ),
   );
 
-  seccion.append(herramientas, h('div', { class: 'mapa-cuerpo' }, marco, ficha));
+  seccion.append(herramientas, h('div', { class: 'mapa-cuerpo' }, marco));
 
   // --- Dibujo --------------------------------------------------------------
 
@@ -195,8 +258,11 @@ export function crearMapa(seccion, { acciones }) {
         dataset: { id },
         tabindex: '0',
         role: 'button',
-        onclick: () => acciones.seleccionar(id),
-        ondblclick: () => acciones.irAGestion(id),
+        onclick: (evento) => {
+          // El segundo clic de un doble clic no llega aquí (ver `esSegundoClic`).
+          tarjetaDelClic = evento.detail === 1 ? id : null;
+          acciones.seleccionar(id);
+        },
         onkeydown: (evento) => {
           if (evento.target !== evento.currentTarget || (evento.key !== 'Enter' && evento.key !== ' ')) return;
           evento.preventDefault();
@@ -243,11 +309,11 @@ export function crearMapa(seccion, { acciones }) {
             title: colapsado ? 'Expandir' : 'Contraer',
             'aria-label': colapsado ? 'Expandir' : 'Contraer',
             'aria-expanded': String(!colapsado),
+            // No llega a la tarjeta: ni la selecciona ni cuenta para el doble clic.
             onclick: (evento) => {
               evento.stopPropagation();
               acciones.alternar('colapsadosMapa', id);
             },
-            ondblclick: (evento) => evento.stopPropagation(),
           },
           colapsado ? `+${descendientes(indice, id).length}` : '−',
         ),
@@ -282,7 +348,17 @@ export function crearMapa(seccion, { acciones }) {
       posicion.set(id, { x: profundidad * (ANCHO + SEPARACION_X), y });
       return y;
     };
+    // Entre grupos de raíces, más aire y una línea a lo ancho. Como en Gestión, se
+    // decide con el documento entero para que lo oculto no deshaga los grupos.
+    const conBarra = raicesConBarraEncima(estado.doc.entregables, visibles);
+    /** Altura de cada línea entre grupos: a medio camino entre el final de un grupo y el principio del siguiente. */
+    const lineas = [];
     for (const raiz of hijosVisibles(null)) {
+      if (conBarra.has(raiz)) {
+        const finDelAnterior = cursor - SEPARACION_ENTRE_RAICES - SEPARACION_Y;
+        cursor += SEPARACION_ENTRE_GRUPOS;
+        lineas.push((finDelAnterior + cursor) / 2);
+      }
       colocar(raiz, 0);
       cursor += SEPARACION_ENTRE_RAICES;
     }
@@ -290,7 +366,7 @@ export function crearMapa(seccion, { acciones }) {
     if (posicion.size === 0) {
       tamano = { ancho: 0, alto: 0 };
       pintarEn(lienzo, h('p', { class: 'vacio' }, indice.porId.size === 0 ? 'Todavía no hay entregables. Créalos en Gestión.' : 'Ningún entregable coincide con el filtro o la búsqueda.'));
-      pintarFicha(contexto);
+      vistazo = '';
       return;
     }
     tamano = {
@@ -298,7 +374,7 @@ export function crearMapa(seccion, { acciones }) {
       alto: cursor - SEPARACION_Y - SEPARACION_ENTRE_RAICES,
     };
 
-    const trazos = [];
+    const trazos = lineas.map((y) => s('path', { class: 'separador-de-raices', d: `M0 ${y}H${tamano.ancho}` }));
     for (const [id, hasta] of posicion) {
       const padre = indice.porId.get(id).padre;
       if (padre === null) continue;
@@ -355,86 +431,8 @@ export function crearMapa(seccion, { acciones }) {
     );
 
     if (!encuadrado) encuadrado = encuadrar('ancho');
+    seleccionadaALaVista(estado.seleccion, posicion);
     marcarRelacionados();
-    pintarFicha(contexto);
-  }
-
-  function dato(rotulo, ...valor) {
-    return h('div', { class: 'ficha-dato' }, h('dt', rotulo), h('dd', valor));
-  }
-
-  function pintarFicha({ estado }) {
-    const { indice, porId } = estado.derivados;
-    const id = estado.seleccion;
-    ficha.hidden = !id || !porId.has(id);
-    if (ficha.hidden) return;
-
-    const e = indice.porId.get(id);
-    const info = porId.get(id);
-    const nombres = (ids) => ids.map((otro) => nombreDe(indice.porId.get(otro))).join(', ');
-    const ruta = rutaDe(indice, id);
-    const { valor, origen } = info.criticidad;
-    const heredadaDe = origen === 'heredada' ? ` de «${nombreDe(indice.porId.get(origenDeCriticidad(indice, id, valor)))}»` : '';
-    const esperaA = [...info.bloqueadoPor, ...info.bloqueoHeredado];
-    const dependientes = estado.docALaVista.entregables.filter((otro) => otro.dependeDe.includes(id)).map((otro) => otro.id);
-    const camino = caminoQueMostrar(estado.derivados, id);
-    const fecha = fechaQueMostrar(e, estado.plazos.get(id), estado.ahora);
-    const estimacion = estimacionDe(e);
-    const duracion = duracionQueMostrar(info);
-    const solapes = estado.solapes.get(id) ?? [];
-    let situacion = 'Pendiente';
-    if (info.despriorizado) situacion = 'Despriorizado: ya no se tiene que hacer';
-    else if (info.hecho) situacion = 'Hecho';
-    else if (info.bloqueado) situacion = `Bloqueado: espera a ${nombres(esperaA)}`;
-
-    pintarEn(
-      ficha,
-      h(
-        'div',
-        { class: 'ficha-cabecera' },
-        h('h2', nombreDe(e)),
-        h('button', { type: 'button', class: 'boton-fila', title: 'Cerrar', 'aria-label': 'Cerrar', onclick: () => acciones.seleccionar(null) }, '✕'),
-      ),
-      ruta.length > 0 && h('p', { class: 'detalle-ruta' }, ruta.join(' › ')),
-      h(
-        'dl',
-        dato('Estado', situacion),
-        esRaizPrivada(e) && dato('Privada', QUE_ES_PRIVADA),
-        fecha && dato('Fecha tentativa', fecha.larga, fecha.plazo && h('br'), fecha.plazo && h('span', { class: ['plazo', fecha.estado] }, fecha.plazo)),
-        dato('Criticidad', pastillaDeCriticidad(info.criticidad), valor ? ` ${origen}${heredadaDe}. ${DEFINICION_CRITICIDAD[valor]}` : null),
-        dato('Urgencia', e.urgencia ? `${ETIQUETAS[e.urgencia]}. ${DEFINICION_URGENCIA[e.urgencia]}` : 'Sin definir'),
-        estado.tags.has(e.tag) && dato('Tag', chipDeTag(estado.tags.get(e.tag))),
-        info.esHoja
-          ? [
-              info.pendiente && dato('Faltan', e.dias === null ? 'Sin estimar' : formatoDias(e.dias)),
-              (!info.pendiente || estimacion !== e.dias) && estimacion !== null && dato('Estimación', `${formatoDias(estimacion)} al principio`),
-            ]
-          : [
-              e.dias !== null && dato('Objetivo', formatoDias(e.dias)),
-              dato(
-                'Suma',
-                textoSuma(info.suma),
-                info.suma.hechos > 0 && ` · ${formatoDias(info.suma.hechos)} hechos`,
-                info.suma.despriorizados > 0 && ` · ${formatoDias(info.suma.despriorizados)} despriorizados`,
-              ),
-              duracion && dato('Duración', `${duracion.replace('dura ', '')}: ${formatoDias(info.duracion.enFila)} en fila + ${formatoDias(info.duracion.enParalelo)} en paralelo`),
-              solapes.length > 0 && dato('Aviso', solapes.map((solape) => textoDeSolape(solape, estado.nombresDePersonas, indice)).join(' ')),
-              e.desgloseIncompleto && dato('Desglose', 'Incompleto: faltan hojas por identificar'),
-            ],
-        info.pendiente && e.paralelizable && dato('Paralelizable', info.enParalelo ? 'Sí: cuenta en paralelo' : 'Sí, pero ahora cuenta en fila: espera a algo pendiente'),
-        info.personas.propias.length + info.personas.deAbajo.length > 0 && dato('Personas', textoDePersonas(info.personas, estado.nombresDePersonas)),
-        e.dependeDe.length > 0 && dato('Depende de', nombres(e.dependeDe)),
-        dependientes.length > 0 && dato('Bloquea a', nombres(dependientes)),
-        camino && dato('Para terminarlo', `Todo lo necesario: ${textoDeTodo(camino.todo)}.`, h('br'), `Cadena más larga: ${textoDeCadena(camino.cadena)}: ${camino.cadena.pasos.map((paso) => nombreDe(indice.porId.get(paso))).join(' → ')}.`),
-        e.nota.trim() && dato('Descripción', notaConFormato(e.nota)),
-      ),
-      h(
-        'div',
-        { class: 'ficha-botones' },
-        h('button', { type: 'button', class: 'primario', onclick: () => acciones.irAGestion(id) }, 'Editar en Gestión'),
-        h('button', { type: 'button', title: 'Copia un resumen en texto de este entregable y de sus hijos directos, para compartirlo por chat o por correo', onclick: () => acciones.copiarResumen(id) }, 'Copiar resumen'),
-      ),
-    );
   }
 
   return { pintar };

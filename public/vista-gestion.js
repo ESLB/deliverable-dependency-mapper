@@ -1,4 +1,6 @@
-// Vista Gestión: tabla-árbol editable y panel de detalle del entregable seleccionado.
+// Vista Gestión: tabla-árbol editable y panel de detalle del entregable
+// seleccionado. El detalle es el mismo en las dos vistas: el Mapa lo muestra a
+// su lado (ver `pintarTodo` en app.js).
 
 import { candidatosADependencia, candidatosAPadre } from '/lib/arbol.js';
 import { ETIQUETA_DE_HORA, HORAS, HORA_POR_DEFECTO, componerFecha, partesDeFecha } from '/lib/fechas.js';
@@ -6,10 +8,11 @@ import { hayFiltro, ordenarParaEmpezar } from '/lib/filtros.js';
 import { ordenarPersonas } from '/lib/personas.js';
 import { esRaizPrivada } from '/lib/privado.js';
 import { DEFINICION_CRITICIDAD, DEFINICION_URGENCIA, ETIQUETAS, NIVELES, estimacionDe, pesoNivel } from '/lib/reglas.js';
+import { raicesConBarraEncima } from '/lib/separadores.js';
 import { formatoDias, textoSuma } from '/lib/sumas.js';
 import { ordenarTags } from '/lib/tags.js';
 import { h, pintarEn } from './dom.js';
-import { QUE_ES_PRIVADA, caminoQueMostrar, chipsDePersonas, clasesDeCriticidad, diasEscritos, duracionQueMostrar, fechaQueMostrar, lineaDeFecha, nombreDe, notaConFormato, origenDeCriticidad, resumenDeNota, rutaDe, textoDeCadena, textoDeRevision, textoDeSolape, textoDeTodo, tituloDeCriticidad } from './piezas.js';
+import { QUE_ES_PRIVADA, QUE_ES_SEPARADOR, caminoQueMostrar, chipsDePersonas, clasesDeCriticidad, diasEscritos, duracionQueMostrar, fechaQueMostrar, lineaDeFecha, nombreDe, notaConFormato, origenDeCriticidad, resumenDeNota, rutaDe, textoDeCadena, textoDeRevision, textoDeSolape, textoDeTodo, tituloDeCriticidad } from './piezas.js';
 
 const DE_MAYOR_A_MENOR = [...NIVELES].reverse();
 
@@ -60,9 +63,10 @@ function controles(id, prefijo, { estado, acciones }) {
         title: e.nombre,
         'aria-label': 'Nombre',
         dataset: foco('nombre'),
-        oninput: (evento) => acciones.actualizar(id, { nombre: evento.target.value }, { silencioso: true }),
+        // Cada tecla se guarda, pero lo escrito de una vez es un solo paso de deshacer.
+        oninput: (evento) => acciones.actualizar(id, { nombre: evento.target.value }, { silencioso: true, agrupar: `nombre:${id}` }),
         onchange: acciones.repintar,
-        onkeydown: alPulsarEnter,
+        onkeydown: (evento) => acciones.teclaEnNombre(id, evento),
       }),
 
     hecho: () =>
@@ -94,6 +98,15 @@ function controles(id, prefijo, { estado, acciones }) {
         'aria-label': 'Privada',
         dataset: foco('privado'),
         onchange: (evento) => acciones.marcarPrivada(id, evento.target.checked),
+      }),
+
+    separador: () =>
+      h('input', {
+        type: 'checkbox',
+        checked: e.separador,
+        'aria-label': 'Separador debajo',
+        dataset: foco('separador'),
+        onchange: (evento) => acciones.actualizar(id, { separador: evento.target.checked }),
       }),
 
     criticidad: () => {
@@ -211,6 +224,29 @@ function controles(id, prefijo, { estado, acciones }) {
   };
 }
 
+/**
+ * Atajos de teclado de una fila: Alt+↑ y Alt+↓ la mueven entre sus hermanos,
+ * Alt+→ la mete un nivel y Alt+← la saca. Como los botones ↑ y ↓, cuentan solo
+ * con los hermanos que se ven (ver `idsQueNoSeVen` en app.js). No es Tab, que sigue pasando del
+ * nombre a la criticidad, la urgencia y los días al rellenar la fila.
+ */
+function atajoDeFila(id, evento, acciones) {
+  if (!evento.altKey || evento.ctrlKey || evento.metaKey || evento.shiftKey) return;
+  const vertical = evento.key === 'ArrowUp' || evento.key === 'ArrowDown';
+  // En un desplegable, Alt+↓ lo abre; en un campo de días, las flechas cambian el número.
+  if (vertical && evento.target.matches('select, input[type="number"]')) return;
+  const atajos = {
+    ArrowUp: () => acciones.moverConTeclado(id, -1),
+    ArrowDown: () => acciones.moverConTeclado(id, 1),
+    ArrowRight: () => acciones.meterUnNivel(id),
+    ArrowLeft: () => acciones.sacarUnNivel(id),
+  };
+  if (!(evento.key in atajos)) return;
+  // Alt+← y Alt+→ son también atrás y adelante en el historial del navegador.
+  evento.preventDefault();
+  atajos[evento.key]();
+}
+
 /** `pulsado`: solo para los botones que ponen y quitan algo; dice si ahora está puesto. */
 function botonDeFila(texto, titulo, alPulsar, deshabilitado = false, pulsado = undefined) {
   return h(
@@ -239,7 +275,8 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
   const info = porId.get(id);
   const c = controles(id, 'fila', contexto);
   const colapsado = !filtroActivo && estado.ui.colapsadosGestion.has(id);
-  const hermanos = indice.hijos.get(e.padre);
+  // ↑ y ↓ se mueven entre los hermanos que se ven: los que dejan fuera los filtros o «Solo pendientes» se pasan de largo.
+  const hermanos = indice.hijos.get(e.padre).filter((hermano) => estado.filtrado.visibles.has(hermano));
   const bloqueos = [...info.bloqueadoPor, ...info.bloqueoHeredado].map((d) => nombreDe(indice.porId.get(d)));
   const ruta = enLista ? rutaDe(indice, id).join(' › ') : '';
   const fecha = fechaQueMostrar(e, estado.plazos.get(id), estado.ahora);
@@ -282,6 +319,8 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
       dataset: { id },
       onclick: () => acciones.seleccionar(id),
       onfocusin: () => acciones.seleccionar(id),
+      // En la lista el sitio lo pone la regla, no el árbol: no hay hermanos entre los que moverse.
+      onkeydown: enLista ? undefined : (evento) => atajoDeFila(id, evento, acciones),
     },
     h(
       'td',
@@ -342,7 +381,32 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
   );
 }
 
-function pintarTabla(tabla, contexto) {
+/**
+ * Pliega o expande todas las ramas de una vez, alineado con las flechas de las
+ * filas. Si hay algo expandido a la vista, pliega todo y quedan solo las raíces;
+ * si no, expande todo. Como las flechas, no actúa con un filtro o una búsqueda.
+ */
+function alternadorDeTodo({ estado, acciones }, filtroActivo) {
+  const { indice } = estado.derivados;
+  const ramas = [...indice.porId.keys()].filter((id) => indice.hijos.get(id).length > 0);
+  // Lo de dentro de una rama plegada no se ve: basta con mirar las raíces.
+  const hayExpandido = indice.hijos.get(null).some((raiz) => indice.hijos.get(raiz).length > 0 && !estado.ui.colapsadosGestion.has(raiz));
+  const titulo = hayExpandido ? 'Contraer todo: dejar solo las raíces' : 'Expandir todo';
+  return h(
+    'button',
+    {
+      type: 'button',
+      class: 'alternar',
+      title: titulo,
+      'aria-label': titulo,
+      disabled: filtroActivo || ramas.length === 0,
+      onclick: () => acciones.colapsarEnGestion(hayExpandido ? ramas : []),
+    },
+    hayExpandido ? '▾' : '▸',
+  );
+}
+
+export function pintarTabla(tabla, contexto) {
   const { estado } = contexto;
   const { indice } = estado.derivados;
   const { visibles, coincidencias } = estado.filtrado;
@@ -355,8 +419,12 @@ function pintarTabla(tabla, contexto) {
   if (enLista) {
     for (const id of ordenarParaEmpezar(estado.derivados, coincidencias)) filas.push(fila(id, contexto, { filtroActivo, enLista }));
   } else {
+    // Las barras entre grupos de raíces se deciden con el documento entero: con
+    // «Ocultar privadas», el separador de una raíz oculta también agrupa.
+    const conBarra = raicesConBarraEncima(estado.doc.entregables, visibles);
     const recorrer = (id) => {
       if (!visibles.has(id)) return;
+      if (conBarra.has(id)) filas.push(h('tr', { class: 'separador-de-raices', 'aria-hidden': 'true' }, h('td', { colspan: '8' })));
       filas.push(fila(id, contexto, { filtroActivo }));
       if (filtroActivo || !estado.ui.colapsadosGestion.has(id)) indice.hijos.get(id).forEach(recorrer);
     };
@@ -364,9 +432,18 @@ function pintarTabla(tabla, contexto) {
   }
 
   if (filas.length === 0) {
+    const { acciones } = contexto;
     let mensaje = 'Ningún entregable coincide con el filtro o la búsqueda.';
-    if (indice.porId.size === 0) mensaje = 'Todavía no hay entregables. Crea el primero con «+ Raíz».';
-    else if (enLista && estado.ui.busqueda.trim() === '') mensaje = 'No hay nada para empezar: lo pendiente está bloqueado o ya está todo hecho.';
+    if (indice.porId.size === 0) {
+      // Quien abre la herramienta por primera vez llega aquí: se le dice por dónde empezar y dónde está la Ayuda.
+      mensaje = [
+        'Todavía no hay entregables. Crea el primero con «+ Raíz».',
+        h('br'),
+        '¿Primera vez? Mira la ',
+        h('button', { type: 'button', class: 'enlace', onclick: acciones.abrirAyuda }, 'Ayuda'),
+        ', también en «Más ▾».',
+      ];
+    } else if (enLista && estado.ui.busqueda.trim() === '') mensaje = 'No hay nada para empezar: lo pendiente está bloqueado o ya está todo hecho.';
     pintarEn(tabla, h('p', { class: 'vacio' }, mensaje));
     return;
   }
@@ -387,7 +464,7 @@ function pintarTabla(tabla, contexto) {
         'thead',
         h(
           'tr',
-          h('th', { class: 'c-nombre' }, 'Entregable'),
+          h('th', { class: 'c-nombre' }, enLista ? 'Entregable' : h('div', { class: 'cabecera-nombre' }, alternadorDeTodo(contexto, filtroActivo), 'Entregable')),
           h('th', { class: 'c-criticidad' }, 'Criticidad'),
           h('th', { class: 'c-urgencia' }, 'Urgencia'),
           h('th', { class: 'c-personas', title: 'Con borde continuo, las asignadas al entregable. Con borde discontinuo, las que solo están en lo que cuelga de él.' }, 'Personas'),
@@ -605,7 +682,7 @@ function campoDeCamino(id, { estado, acciones }) {
             'li',
             paso === id
               ? h('span', { class: 'cadena-nombre' }, nombreDe(indice.porId.get(paso)))
-              : h('button', { type: 'button', class: 'enlace cadena-nombre', title: 'Ir a este entregable', onclick: () => acciones.irAGestion(paso) }, nombreDe(indice.porId.get(paso))),
+              : h('button', { type: 'button', class: 'enlace cadena-nombre', title: 'Ir a este entregable', onclick: () => acciones.mostrarEntregable(paso) }, nombreDe(indice.porId.get(paso))),
             ' ',
             h('span', { class: 'cadena-dias' }, dias(paso)),
           ),
@@ -622,12 +699,47 @@ function estadoDeDependencia(info) {
   return h('span', { class: ['dependencia-estado', info.hecho ? 'hecha' : 'pendiente'] }, info.hecho ? '✓ hecho' : 'pendiente');
 }
 
-function pintarDetalle(detalle, contexto) {
+/**
+ * El botón que esconde el detalle; para volver a mostrarlo queda la pestaña
+ * «« Detalle» (`#mostrar-detalle` en index.html). Su clave de foco es fija: al
+ * mostrar el detalle con la pestaña, el foco pasa aquí.
+ */
+function botonDeEsconder(acciones) {
+  return h(
+    'button',
+    {
+      type: 'button',
+      class: 'esconder-detalle',
+      title: 'Esconder el detalle',
+      'aria-label': 'Esconder el detalle',
+      'aria-controls': 'detalle',
+      'aria-expanded': 'true',
+      dataset: { foco: 'detalle:esconder' },
+      onclick: () => acciones.esconderDetalle(true),
+    },
+    h('span', { class: 'flecha', 'aria-hidden': 'true' }, '»'),
+  );
+}
+
+/**
+ * El panel de detalle del entregable seleccionado, en Gestión y en el Mapa.
+ * Si se ve o no lo decide app.js; aquí solo cambia, según la vista, qué se
+ * pinta sin selección y el enlace «Ver en Gestión», que solo tiene sentido en el Mapa.
+ */
+export function pintarDetalle(detalle, contexto) {
   const { estado, acciones } = contexto;
   const { indice, porId } = estado.derivados;
   const id = estado.seleccion;
+  const enMapa = estado.ui.vista === 'mapa';
   if (!id || !indice.porId.has(id)) {
-    pintarEn(detalle, h('p', { class: 'vacio' }, 'Selecciona un entregable para ver sus personas, su tag, su descripción, sus dependencias y moverlo a otro padre.'));
+    // En el Mapa, sin selección no hay panel: no se pinta nada.
+    pintarEn(
+      detalle,
+      !enMapa && [
+        h('div', { class: 'detalle-cabecera solo-boton' }, botonDeEsconder(acciones)),
+        h('p', { class: 'vacio' }, 'Selecciona un entregable para ver sus personas, su tag, su descripción, sus dependencias y moverlo a otro padre.'),
+      ],
+    );
     return;
   }
 
@@ -649,10 +761,16 @@ function pintarDetalle(detalle, contexto) {
       { class: 'detalle-cabecera' },
       h('p', { class: 'detalle-ruta' }, h('span', { class: 'detalle-tipo' }, tipo), ruta.length > 0 && ` · ${ruta.join(' › ')}`),
       h(
-        'button',
-        { type: 'button', class: 'enlace copiar-resumen', title: 'Copia un resumen en texto de este entregable y de sus hijos directos, para compartirlo por chat o por correo', onclick: () => acciones.copiarResumen(id) },
-        'Copiar resumen',
+        'div',
+        { class: 'detalle-enlaces' },
+        h(
+          'button',
+          { type: 'button', class: 'enlace copiar-resumen', title: 'Copia un resumen en texto de este entregable y de sus hijos directos, para compartirlo por chat o por correo', onclick: () => acciones.copiarResumen(id) },
+          'Copiar resumen',
+        ),
+        enMapa && h('button', { type: 'button', class: 'enlace ver-en-gestion', title: 'Ir a este entregable en la tabla de Gestión', onclick: () => acciones.irAGestion(id) }, 'Ver en Gestión'),
       ),
+      botonDeEsconder(acciones),
     ),
     campo('Nombre', c.nombre()),
     // Lo que más se consulta va arriba: quién, qué tag, de qué se trata, de qué depende y de dónde cuelga.
@@ -716,53 +834,67 @@ function pintarDetalle(detalle, contexto) {
       ),
       'Cambiar de padre mueve también todo lo que cuelga de él.',
     ),
+    // Lo que se consulta menos va plegado. La criticidad, la urgencia y los días
+    // también están en la fila, y el estado se ve en sus marcas. El plegable se
+    // abre solo si algo pide el foco dentro de él (ver `darFoco` en app.js).
     h(
-      'label',
-      { class: 'campo-en-linea' },
-      c.hecho(),
-      'Hecho',
-      MOTIVO_DE_HECHO[info.motivoHecho] && h('span', { class: 'ayuda' }, ` — ${MOTIVO_DE_HECHO[info.motivoHecho]}`),
-      info.porCerrar && h('span', { class: 'ayuda' }, ` — ${QUE_ES_POR_CERRAR}`),
-    ),
-    h(
-      'div',
-      { class: 'campo' },
-      h('label', { class: 'campo-en-linea junto-a-su-ayuda' }, c.despriorizado(), 'Despriorizado'),
-      h('p', { class: 'ayuda' }, MOTIVO_DE_DESPRIORIZADO[info.motivoDespriorizado] ?? QUE_ES_DESPRIORIZAR),
-    ),
-    // Solo una raíz se marca como privada: la marca cubre todo lo que cuelga de ella.
-    e.padre === null &&
+      'details',
+      {
+        class: 'detalle-plegable',
+        open: estado.ui.detalleAbierto,
+        ontoggle: (evento) => acciones.abrirDetalle(evento.target.open),
+      },
+      h('summary', 'Estado, criticidad, urgencia, días y fecha'),
+      h(
+        'label',
+        { class: 'campo-en-linea' },
+        c.hecho(),
+        'Hecho',
+        MOTIVO_DE_HECHO[info.motivoHecho] && h('span', { class: 'ayuda' }, ` — ${MOTIVO_DE_HECHO[info.motivoHecho]}`),
+        info.porCerrar && h('span', { class: 'ayuda' }, ` — ${QUE_ES_POR_CERRAR}`),
+      ),
       h(
         'div',
         { class: 'campo' },
-        h('label', { class: 'campo-en-linea junto-a-su-ayuda' }, c.privado(), 'Privada'),
-        h('p', { class: 'ayuda' }, QUE_ES_PRIVADA),
+        h('label', { class: 'campo-en-linea junto-a-su-ayuda' }, c.despriorizado(), 'Despriorizado'),
+        h('p', { class: 'ayuda' }, MOTIVO_DE_DESPRIORIZADO[info.motivoDespriorizado] ?? QUE_ES_DESPRIORIZAR),
       ),
-    campo('Criticidad', c.criticidad(), textoDeOrigen(indice, e, info)),
-    campo('Urgencia', c.urgencia(), e.urgencia ? DEFINICION_URGENCIA[e.urgencia] : 'Sin definir. No se hereda.'),
-    campo(info.esHoja ? 'Días que faltan' : 'Días objetivo', c.dias(), ayudaDeDias(e, info, estado.ahora)),
-    info.esHoja &&
-      campo(
-        'Estimación inicial',
-        c.estimacion(),
-        'Lo que se estimó al principio. Se fija sola la primera vez que la hoja tiene días y no cambia al poner al día lo que falta. Con ella cuenta la hoja cuando está hecha.',
+      // Solo una raíz se marca como privada o lleva separador: las dos marcas son de la raíz entera.
+      e.padre === null &&
+        h(
+          'div',
+          { class: 'campo' },
+          h('label', { class: 'campo-en-linea junto-a-su-ayuda' }, c.privado(), 'Privada'),
+          h('p', { class: 'ayuda' }, QUE_ES_PRIVADA),
+        ),
+      e.padre === null &&
+        h(
+          'div',
+          { class: 'campo' },
+          h('label', { class: 'campo-en-linea junto-a-su-ayuda' }, c.separador(), 'Separador debajo'),
+          h('p', { class: 'ayuda' }, QUE_ES_SEPARADOR),
+        ),
+      campo('Criticidad', c.criticidad(), textoDeOrigen(indice, e, info)),
+      campo('Urgencia', c.urgencia(), e.urgencia ? DEFINICION_URGENCIA[e.urgencia] : 'Sin definir. No se hereda.'),
+      campo(info.esHoja ? 'Días que faltan' : 'Días objetivo', c.dias(), ayudaDeDias(e, info, estado.ahora)),
+      info.esHoja &&
+        campo(
+          'Estimación inicial',
+          c.estimacion(),
+          'Lo que se estimó al principio. Se fija sola la primera vez que la hoja tiene días y no cambia al poner al día lo que falta. Con ella cuenta la hoja cuando está hecha.',
+        ),
+      // La duración tiene su propio campo justo debajo.
+      !info.esHoja && campo('Suma de lo que cuelga', h('div', { class: 'celda-suma' }, c.suma({ conDuracion: false }), c.incompleto())),
+      campoDeDuracion(id, contexto),
+      h(
+        'div',
+        { class: 'campo' },
+        h('label', { class: 'campo-en-linea junto-a-su-ayuda' }, c.paralelizable(), 'Paralelizable'),
+        h('p', { class: 'ayuda' }, QUE_ES_PARALELIZABLE[info.esHoja ? 'hoja' : 'rama'], info.pendiente && e.paralelizable && !info.enParalelo && h('strong', ` ${PARALELIZABLE_EN_FILA}`)),
       ),
-    // La duración tiene su propio campo justo debajo.
-    !info.esHoja && campo('Suma de lo que cuelga', h('div', { class: 'celda-suma' }, c.suma({ conDuracion: false }), c.incompleto())),
-    campoDeDuracion(id, contexto),
-    h(
-      'div',
-      { class: 'campo' },
-      h('label', { class: 'campo-en-linea junto-a-su-ayuda' }, c.paralelizable(), 'Paralelizable'),
-      h('p', { class: 'ayuda' }, QUE_ES_PARALELIZABLE[info.esHoja ? 'hoja' : 'rama'], info.pendiente && e.paralelizable && !info.enParalelo && h('strong', ` ${PARALELIZABLE_EN_FILA}`)),
+      campoDeFecha(id, contexto),
+      campoDeCamino(id, contexto),
     ),
-    campoDeFecha(id, contexto),
-    campoDeCamino(id, contexto),
-    h('div', { class: 'detalle-pie' }, h('button', { type: 'button', class: 'peligro', onclick: () => acciones.eliminar(id) }, 'Eliminar…')),
+    h('div', { class: 'detalle-pie' }, h('button', { type: 'button', class: 'peligro', onclick: () => acciones.eliminar(id) }, info.esHoja ? 'Eliminar' : 'Eliminar…')),
   );
-}
-
-export function pintarGestion({ tabla, detalle }, contexto) {
-  pintarTabla(tabla, contexto);
-  pintarDetalle(detalle, contexto);
 }

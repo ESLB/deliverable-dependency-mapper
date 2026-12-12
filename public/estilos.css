@@ -138,6 +138,24 @@ button.peligro:hover:not(:disabled) { background: var(--alta); color: #fff; }
 .aviso p, .aviso ul { margin: 6px 0; }
 .aviso code { word-break: break-all; }
 
+/* Menú «Más»: un popover colocado por la página bajo su botón (ver app.js). */
+.menu {
+  inset: auto;
+  margin: 0;
+  min-width: 150px;
+  padding: 4px;
+  border: 1px solid var(--linea-fuerte);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  color: var(--tinta);
+  box-shadow: var(--sombra);
+}
+.menu:popover-open { display: flex; flex-direction: column; }
+.menu button { padding: 6px 10px; border: 0; border-radius: 5px; background: transparent; text-align: left; }
+.menu button:is(:hover, :focus-visible):not(:disabled) { background: var(--acento-suave); }
+.menu button:focus-visible { outline-offset: -2px; }
+.menu-separador { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--linea); }
+
 /* --- Resumen -------------------------------------------------------------- */
 
 .resumen { display: flex; flex-wrap: wrap; gap: 12px; padding: 12px 16px 0; }
@@ -213,9 +231,7 @@ button.marca { border: 0; cursor: pointer; }
 /* Tags. El color lo elige quien crea el tag, así que nunca va de fondo de un
    texto tal cual: tiñe la superficie, y el nombre va con la tinta de siempre.
    `--tag` es ese color y lo pone la página en la fila, la tarjeta o la marca. */
-.marca.tag { display: inline-flex; align-items: center; gap: 5px; max-width: 120px; color: var(--tinta); background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tag) 55%, var(--linea-fuerte)); }
-.marca.tag::before, .tag-muestra { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--tag); }
-.tag-texto { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tag-muestra { flex: none; width: 13px; height: 13px; border-radius: 50%; background: var(--tag); }
 button.marca:hover:not(:disabled) { background: var(--linea); color: var(--tinta); }
 
 /* Nota con formato: párrafos, negrita y viñetas. */
@@ -265,9 +281,10 @@ select option { background: var(--superficie); color: var(--tinta); font-weight:
 
 /* --- Gestión --------------------------------------------------------------- */
 
-main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 12px 16px 16px; }
+/* La vista a la que se está (Gestión o Mapa) y, a su derecha, el detalle o su pestaña. */
+main { flex: 1; min-height: 0; display: flex; gap: 12px; align-items: stretch; padding: 12px 16px 16px; }
 
-.vista-gestion { flex: 1; min-height: 0; display: flex; gap: 12px; align-items: stretch; }
+.vista-gestion { flex: 1; min-width: 0; min-height: 0; display: flex; }
 
 .tabla-marco {
   flex: 1;
@@ -311,6 +328,11 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 1
 .fila:hover { background: var(--superficie-2); }
 .fila.seleccionada { background: var(--acento-suave); box-shadow: inset 3px 0 0 var(--acento); }
 .fila.raiz > td { border-top: 2px solid var(--linea-fuerte); }
+/* Barra entre grupos de raíces (el «Separador debajo» de una raíz): un hueco
+   del color de fondo de la página, como si la tabla se partiera, con una línea
+   marcada debajo. */
+.separador-de-raices > td { height: 16px; padding: 0; border-bottom: 0; background: var(--plano); }
+.separador-de-raices + .fila.raiz > td { border-top: 2px solid var(--tinta-2); }
 .fila.raiz .nombre { font-weight: 700; }
 .fila.rama .nombre { font-weight: 600; }
 .fila.contexto > td > * { opacity: 0.5; }
@@ -330,6 +352,9 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 1
 .celda-nombre > .alternar { margin-top: 2px; }
 .celda-nombre > .casilla-hecho { margin-top: 6px; }
 .alternar { flex: none; width: 22px; height: 22px; padding: 0; border: 0; background: transparent; color: var(--tinta-2); font-size: 17px; line-height: 1; }
+/* En la cabecera, el que pliega o expande todo, en la misma columna que las flechas de las filas y sin hacerla más alta. */
+.cabecera-nombre { display: flex; align-items: center; gap: 6px; }
+.cabecera-nombre > .alternar { margin-block: -4px; }
 .casilla-hecho { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--hecho); }
 .nombre-y-fecha { flex: 1; width: 0; min-width: 90px; display: flex; flex-direction: column; }
 /* Sin sitio para todo en una línea, las piezas bajan a la siguiente en vez de cortarse. */
@@ -374,8 +399,14 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 1
 
 .c-acciones { text-align: right; }
 .boton-fila { padding: 1px 7px; border-color: transparent; background: transparent; color: var(--tinta-2); font-size: 12.5px; }
-.fila .boton-fila { opacity: 0.55; }
-.fila:hover .boton-fila, .fila.seleccionada .boton-fila, .fila:focus-within .boton-fila { opacity: 1; }
+/* Los botones de una fila solo se ven en la que está bajo el cursor, la
+   seleccionada o la que tiene el foco dentro. En las demás no se ven, pero
+   siguen ahí para el teclado: con opacidad 0, no con `visibility`, que les
+   quitaría el foco. El ⊘ puesto tampoco se queda a la vista: la fila ya lleva
+   su marca «despriorizado». */
+.fila .boton-fila { opacity: 0; }
+.fila:is(:hover, .seleccionada, :focus-within) .boton-fila { opacity: 1; }
+.fila:is(:hover, .seleccionada, :focus-within) .boton-fila:disabled { opacity: 0.35; }
 .boton-fila:hover:not(:disabled) { border-color: var(--linea-fuerte); color: var(--tinta); }
 .boton-fila[aria-pressed="true"] { border-color: var(--linea-fuerte); background: var(--superficie-2); color: var(--tinta); font-weight: 700; }
 
@@ -390,8 +421,35 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 1
   border-radius: var(--radio);
   background: var(--superficie);
 }
-.detalle-cabecera { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.detalle-cabecera { display: flex; align-items: baseline; gap: 10px; }
+.detalle-cabecera.solo-boton { justify-content: flex-end; }
 .detalle-ruta { margin: 0 0 8px; color: var(--tinta-2); font-size: 12.5px; }
+.detalle-cabecera .detalle-ruta { flex: 1; min-width: 0; }
+.detalle-enlaces { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; margin-bottom: 8px; }
+.ver-en-gestion { font-size: 12.5px; white-space: nowrap; }
+/* Esconder el detalle y volver a mostrarlo: discretos, con la flecha hacia donde se va. */
+.esconder-detalle { flex: none; align-self: flex-start; margin: -3px -6px 0 0; padding: 0 7px; border-color: transparent; background: transparent; color: var(--tinta-2); font-size: 16px; line-height: 1.4; }
+.esconder-detalle:hover:not(:disabled) { border-color: var(--linea-fuerte); color: var(--tinta); }
+.mostrar-detalle {
+  flex: none;
+  align-self: flex-start;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 26px;
+  padding: 10px 0;
+  border-color: var(--linea);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  color: var(--tinta-2);
+  font-size: 12px;
+}
+.mostrar-detalle:hover:not(:disabled) { color: var(--tinta); border-color: var(--linea-fuerte); }
+.mostrar-detalle .flecha { font-size: 15px; line-height: 1; }
+/* El rótulo va de arriba abajo, para que la pestaña sea fina. */
+.mostrar-detalle .texto { writing-mode: vertical-rl; letter-spacing: 0.03em; }
+:is(.mostrar-detalle, .esconder-detalle) .flecha { display: inline-block; }
 .detalle-tipo { font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; font-size: 11.5px; }
 .campo { margin-bottom: 12px; }
 .campo-rotulo { margin-bottom: 3px; color: var(--tinta-2); font-size: 12px; font-weight: 600; }
@@ -425,22 +483,39 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 1
 button.enlace { padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--acento); text-align: left; text-decoration: underline; text-underline-offset: 2px; }
 .gestionar-personas, .gestionar-tags { margin-top: 5px; font-size: 12.5px; }
 .tag-campo { display: flex; align-items: center; gap: 7px; }
-.tag-muestra { width: 13px; height: 13px; }
 .tag-muestra.sin-tag { background: transparent; border: 1px dashed var(--linea-fuerte); }
 button.enlace:hover:not(:disabled) { background: transparent; filter: brightness(1.15); }
 
 .detalle-pie { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--linea); }
+/* Plegable con lo que se consulta menos. El rótulo dice qué hay dentro. */
+.detalle-plegable { margin-top: 4px; border-top: 1px solid var(--linea); }
+.detalle-plegable > summary { padding: 9px 0; color: var(--tinta-2); font-size: 12.5px; font-weight: 600; cursor: pointer; break-after: avoid; }
+.detalle-plegable > summary:hover { color: var(--tinta); }
+.detalle-plegable[open] > summary { margin-bottom: 4px; }
 
-/* Sin ancho para los dos, el detalle pasa debajo y la tabla ocupa todo. */
+/* Sin ancho para los dos, el detalle pasa debajo y la tabla (o el mapa) ocupa todo. */
 @media (max-width: 1439px) {
-  .vista-gestion { flex-direction: column; }
+  main { flex-direction: column; }
   .detalle { width: auto; max-height: 40%; column-width: 300px; column-gap: 28px; }
+  /* Si no cabe todo a lo alto, cede el detalle, que tiene su propia barra (ver `.vista-mapa`). */
+  .detalle { flex: 0 1 auto; min-height: 0; }
   .campo, .campo-en-linea, .detalle-cabecera, .detalle-pie { break-inside: avoid; }
+  /* La cabecera, con el botón de esconder en la esquina, y el aviso de «Selecciona
+     un entregable…» van a lo ancho, no repartidos entre columnas. */
+  .detalle > .vacio, .detalle-cabecera { column-span: all; }
+  /* Escondido, la pestaña queda debajo, a la derecha, como una línea; las flechas apuntan hacia abajo y hacia arriba. */
+  .mostrar-detalle { align-self: flex-end; flex-direction: row; width: auto; padding: 2px 12px; }
+  .mostrar-detalle .texto { writing-mode: horizontal-tb; }
+  :is(.mostrar-detalle, .esconder-detalle) .flecha { transform: rotate(90deg); }
 }
 
 /* --- Mapa ------------------------------------------------------------------ */
 
-.vista-mapa { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.vista-mapa { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+/* Con el detalle debajo, el mapa no se encoge por debajo de su mínimo (ver `.mapa-cuerpo`): cede el detalle. */
+@media (max-width: 1439px) {
+  .vista-mapa { min-height: auto; }
+}
 
 .mapa-herramientas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .leyenda { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-left: 12px; color: var(--tinta-2); font-size: 12.5px; }
@@ -466,6 +541,8 @@ button.enlace:hover:not(:disabled) { background: transparent; filter: brightness
 .mapa-trazos { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 
 .jerarquia { fill: none; stroke: var(--linea-fuerte); stroke-width: 1.5; }
+/* Línea entre grupos de raíces en el mapa. */
+.mapa-trazos .separador-de-raices { fill: none; stroke: var(--tinta-2); stroke-width: 2; stroke-opacity: 0.55; }
 .dependencia { fill: none; stroke: var(--dependencia); stroke-width: 1.75; stroke-dasharray: 6 4; }
 .dependencia.resuelta { opacity: 0.35; }
 .con-foco .dependencia:not(.resaltada) { opacity: 0.15; }
@@ -525,27 +602,6 @@ button.enlace:hover:not(:disabled) { background: transparent; filter: brightness
   color: var(--tinta-2);
 }
 
-.mapa-ficha {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  width: 310px;
-  max-height: calc(100% - 24px);
-  overflow: auto;
-  padding: 12px 14px;
-  border: 1px solid var(--linea-fuerte);
-  border-radius: var(--radio);
-  background: var(--superficie);
-  box-shadow: var(--sombra);
-}
-.ficha-cabecera { display: flex; align-items: flex-start; gap: 8px; }
-.ficha-cabecera h2 { flex: 1; margin: 0 0 4px; font-size: 15px; }
-.mapa-ficha dl { margin: 8px 0 12px; }
-.ficha-dato { display: grid; grid-template-columns: 84px 1fr; gap: 8px; padding: 4px 0; border-top: 1px solid var(--linea); font-size: 13px; }
-.ficha-dato dt { color: var(--tinta-2); font-size: 12px; }
-.ficha-dato dd { margin: 0; }
-.ficha-botones { display: flex; flex-wrap: wrap; gap: 8px; }
-
 /* --- Avisos breves y diálogo ----------------------------------------------- */
 
 .tostada {
@@ -561,6 +617,8 @@ button.enlace:hover:not(:disabled) { background: transparent; filter: brightness
   box-shadow: var(--sombra);
   z-index: 10;
 }
+.tostada-boton { margin-left: 14px; padding: 0; border: 0; background: transparent; color: inherit; font-weight: 600; text-decoration: underline; }
+.tostada-boton:hover:not(:disabled) { background: transparent; opacity: 0.8; }
 
 .dialogo { max-width: 440px; padding: 18px 20px; border: 1px solid var(--linea-fuerte); border-radius: 10px; background: var(--superficie); color: var(--tinta); }
 .dialogo::backdrop { background: rgba(0, 0, 0, 0.4); }
@@ -656,3 +714,36 @@ button:is(.tag-color, .paleta-color), button:is(.tag-color, .paleta-color):hover
 .dialogo-repaso .dialogo-botones button { flex: none; white-space: nowrap; }
 
 .dialogo .dialogo-error { margin: 0 0 12px; padding: 6px 10px; border-radius: 6px; color: var(--aviso); background: var(--aviso-suave); font-weight: 600; }
+
+/* Diálogo de Ayuda: las secciones a la izquierda y la elegida a la derecha; en pantallas estrechas, una debajo de otra. */
+.dialogo-ayuda { width: min(920px, 94vw); max-width: none; }
+.ayuda-cuerpo { display: flex; flex-direction: column; height: min(660px, 84vh); }
+.ayuda-columnas { flex: 1; min-height: 0; display: grid; grid-template-columns: 190px 1fr; gap: 18px; margin-bottom: 14px; }
+.ayuda-indice { overflow: auto; padding-right: 10px; border-right: 1px solid var(--linea); }
+.ayuda-indice ul { list-style: none; margin: 0; padding: 0; }
+.ayuda-indice button { width: 100%; padding: 6px 10px; border: 0; border-radius: 5px; background: transparent; color: var(--tinta-2); text-align: left; }
+.ayuda-indice button[aria-current="true"] { background: var(--acento-suave); color: var(--tinta); font-weight: 600; }
+.ayuda-contenido { overflow: auto; padding-right: 8px; line-height: 1.5; }
+.ayuda-contenido h3 { margin: 2px 0 10px; font-size: 15px; }
+.ayuda-contenido > .nota-formato { margin-bottom: 12px; }
+.ayuda-contenido li + li { margin-top: 3px; }
+/* La leyenda: cada pieza de la página con lo que significa al lado. */
+.ayuda-leyenda { display: grid; grid-template-columns: max-content 1fr; align-items: baseline; gap: 7px 14px; margin: 0 0 16px; padding: 10px 12px; border-radius: 6px; background: var(--superficie-2); }
+.ayuda-leyenda > div { display: contents; }
+.ayuda-leyenda dt { justify-self: start; }
+.ayuda-leyenda dd { margin: 0; color: var(--tinta-2); font-size: 13px; }
+.ayuda-fila-con-tag { display: inline-block; padding: 2px 10px; border-radius: 4px; font-weight: 500; }
+.ayuda-atajos { width: 100%; margin-bottom: 14px; border-collapse: collapse; }
+.ayuda-atajos caption { padding: 4px 0; color: var(--tinta-2); font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-align: left; text-transform: uppercase; }
+.ayuda-atajos :is(th, td) { padding: 5px 0; border-top: 1px solid var(--linea); vertical-align: top; }
+.ayuda-atajos th { width: 36%; padding-right: 12px; font-weight: 400; text-align: left; white-space: nowrap; }
+kbd { display: inline-block; padding: 0 5px; border: 1px solid var(--linea-fuerte); border-bottom-width: 2px; border-radius: 4px; background: var(--superficie-2); font: inherit; font-size: 12px; line-height: 1.5; }
+.dialogo .ayuda-archivo { margin: 0 0 12px; color: var(--tinta); }
+.ayuda-archivo code { word-break: break-all; }
+@media (max-width: 700px) {
+  .ayuda-columnas { grid-template-columns: 1fr; grid-template-rows: auto 1fr; gap: 10px; }
+  .ayuda-indice { padding: 0 0 8px; border-right: 0; border-bottom: 1px solid var(--linea); }
+  .ayuda-indice ul { display: flex; flex-wrap: wrap; gap: 2px; }
+  .ayuda-indice button { width: auto; }
+  .ayuda-atajos th { white-space: normal; }
+}

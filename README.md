@@ -31,17 +31,97 @@ En WSL2 se abre desde el navegador de Windows en `http://localhost:4310`. El
 servidor escucha solo en `127.0.0.1`: no es alcanzable desde la red, tampoco por
 la IP de la máquina virtual de WSL.
 
+## Copias y respaldo
+
+Antes del primer guardado de cada día, el servidor copia el archivo de datos tal
+como estaba a una carpeta `copias/` a su lado:
+`datos/copias/entregables-AAAA-MM-DD.json` (con `ENTREGABLES_DATOS`, junto a
+ese archivo y con su nombre). Se conservan las 30 más recientes. Si la copia
+falla (permisos, disco lleno), se avisa en la consola y se guarda igual.
+
+Para respaldar o llevarse los datos basta con `datos/entregables.json`; las
+copias son opcionales. Para volver a una copia: detener el servidor, ponerla en
+lugar de `datos/entregables.json` y arrancarlo de nuevo.
+
 ## Vistas
 
 - **Gestión**: tabla-árbol editable. Crear raíz e hijos, renombrar, mover entre
   hermanos, cambiar de padre, eliminar, despriorizar (el botón ⊘ de la fila), y
-  el detalle del entregable seleccionado: arriba, lo que más se consulta
-  (personas, tag, descripción, dependencias y padre); debajo, el resto (hecho,
-  despriorizado, criticidad, urgencia, días que faltan y estimación inicial,
-  duración, paralelizable, fecha tentativa y si llega, lo que falta para
-  terminarlo).
-- **Mapa**: el mismo árbol dibujado, con las dependencias como flechas. Es de
-  solo lectura; un doble clic lleva al entregable en Gestión.
+  el detalle del entregable seleccionado. Los botones de una fila (+ hijo, ↑, ↓,
+  ⊘, ✕) solo se ven en la que está bajo el cursor, la seleccionada o la que
+  tiene el foco; el botón de la cabecera «Entregable» pliega o expande todo.
+  El detalle muestra arriba lo que más se consulta (personas, tag, descripción,
+  dependencias y padre) y, en un plegable cerrado de entrada, «Estado,
+  criticidad, urgencia, días y fecha»: hecho, despriorizado, privada y
+  separador (en una raíz), criticidad, urgencia, días que faltan y estimación
+  inicial, suma y duración, paralelizable, fecha tentativa y si llega, y lo que
+  falta para terminarlo. El plegable se recuerda abierto o cerrado al recargar,
+  y se abre solo si algo pide el foco dentro de él.
+- **Mapa**: el mismo árbol dibujado, con las dependencias como flechas. Las
+  tarjetas no se editan ni se arrastran: un clic en una la selecciona y muestra
+  a su derecha el mismo detalle de Gestión, que sí se edita. Sin nada
+  seleccionado no hay detalle y el mapa ocupa todo; un clic en el fondo quita
+  la selección. Un doble clic, o «Ver en Gestión» en el detalle, lleva al
+  entregable en Gestión.
+
+**Esconder el detalle.** El botón » de su cabecera lo esconde, en las dos
+vistas, y la tabla o el mapa ocupan todo el ancho. Queda una pestaña fina,
+«« Detalle», en el borde derecho (debajo, a la derecha, cuando el detalle va
+debajo) para volver a mostrarlo. Se recuerda al recargar. Si algo pide el foco
+en un control del detalle, se muestra solo. Con el detalle escondido, un clic
+en una tarjeta del Mapa solo la selecciona.
+
+La barra deja a la vista **Repaso** y **+ Raíz**; lo que se usa menos
+(**Personas**, **Tags**, **Exportar** y **Ayuda**) va en el menú **Más ▾**, que
+se cierra al elegir, al hacer clic fuera y con Esc, y se recorre con las
+flechas.
+
+**Crear y ordenar.** Un entregable nuevo nace con el cursor en su nombre. Intro
+con el nombre escrito lo confirma y crea el hermano siguiente justo debajo,
+listo para escribirlo (una racha); Intro o Esc en uno vacío termina la racha.
+El recién creado que se deja sin nombre y sin tocar nada más desaparece solo
+al salir de él (con Tab o con un clic fuera de su fila y de su detalle), sin
+aviso: un «+ hijo» de más no deja basura. Eliminar una hoja no pide
+confirmación; con algo colgando, sí. Subir, bajar (↑ ↓ o Alt+↑/↓) y meter un
+nivel (Alt+→) cuentan solo con los hermanos que se ven: con un filtro, una
+búsqueda o «Solo pendientes», el hermano de arriba es el de arriba a la vista.
+
+**Deshacer.** Ctrl+Z deshace el último cambio de los datos y Ctrl+Mayús+Z o
+Ctrl+Y lo rehacen; al eliminar, el aviso ofrece «Deshacer». Lo escrito en un
+campo de una vez es un solo paso. Se recuerdan los últimos 100 pasos, solo en
+la página: al recargar (o si la página se bloquea por un conflicto) se
+pierden. Dentro de un campo de texto, Ctrl+Z es el del navegador, y con un
+diálogo abierto no actúa.
+
+**Atajos de teclado:**
+
+| Tecla | Dónde | Qué hace |
+|---|---|---|
+| Intro | nombre de uno recién creado | Lo confirma y crea el hermano siguiente |
+| Intro o Esc | uno recién creado y vacío | Lo descarta y termina la racha |
+| Intro | nombre o días | Confirma y sale del campo |
+| Alt+↑ / Alt+↓ | fila (no en desplegables ni en los días) | Mover entre los hermanos a la vista |
+| Alt+→ | fila | Meter un nivel: pasa a ser el último hijo de su hermano anterior a la vista |
+| Alt+← | fila | Sacar un nivel: pasa a ser hermano de su padre, justo detrás de él |
+| Ctrl+Z | fuera de un campo de texto | Deshacer |
+| Ctrl+Mayús+Z o Ctrl+Y | fuera de un campo de texto | Rehacer |
+| Esc | búsqueda | Borrarla |
+| ↑ / ↓ | menú «Más» | Pasar de una opción a otra |
+| Intro | días, en el repaso | Dar la hoja por revisada y pasar a la siguiente |
+| Ctrl+B | descripción | Negrita |
+| Intro, Tab, Mayús+Tab | viñeta de la descripción | Abrir la siguiente, meterla un nivel, sacarla |
+| Ctrl+rueda | mapa | Acercar o alejar |
+
+En Mac vale Cmd por Ctrl, salvo en Ctrl+Y (Cmd+Y es el historial del
+navegador: para rehacer, Cmd+Mayús+Z), y Opción es Alt. Por eso, en el nombre
+de una fila, Opción con las flechas mueve la fila: Opción+←/→ ya no salta de
+palabra en palabra.
+
+La **Ayuda** (en «Más ▾») explica en corto qué hace la herramienta y cómo se
+usa, por secciones, con una leyenda dibujada con las mismas piezas que la
+página. Está pensada para quien la recibe sin contexto; el estado vacío la
+menciona. Su contenido está en `public/vista-ayuda.js`, separado de cómo se
+pinta.
 
 Las dos comparten el resumen general, la exportación a Markdown, «Copiar
 resumen» y lo que decide qué se ve, que se suma entre sí:
@@ -53,6 +133,14 @@ resumen» y lo que decide qué se ve, que se suma entre sí:
 - **Persona**: solo lo asignado a una persona.
 - **Solo pendientes**: oculta lo hecho y lo despriorizado.
 
+Una raíz puede llevar un **separador debajo** (en su detalle): una barra que la
+separa, con lo que cuelga de ella, de la raíz siguiente, para agrupar raíces a
+la vista. Se dibuja en Gestión (no en la lista «Para empezar»), en el Mapa
+(más espacio y una línea) y en la exportación (`---`). No cuenta en nada. La
+barra va encima de la raíz siguiente que se ve, así que un grupo sigue
+separado aunque su raíz marcada esté oculta por un filtro, «Solo pendientes» u
+«Ocultar privadas».
+
 Una raíz se puede marcar como **privada** en su detalle, y la marca cubre todo
 lo que cuelga de ella. Mientras haya alguna, la barra ofrece **Ocultar
 privadas**: con eso puesto, lo privado no se ve ni cuenta en nada de lo que
@@ -60,10 +148,10 @@ muestra o saca la página (las dos vistas, el resumen general, Repaso, Personas,
 «Copiar resumen» y la exportación). Sirve para compartir la pantalla. La
 preferencia se recuerda al recargar; los datos guardados no cambian.
 
-El botón **Personas** abre la lista de personas: agregarlas, cambiarles el
+**Personas** (en «Más ▾») abre la lista de personas: agregarlas, cambiarles el
 nombre, eliminarlas y ver cuánto tiene asignado cada una.
 
-El botón **Tags** abre la lista de tags: cada uno tiene un nombre y un color, y
+**Tags** (en «Más ▾») abre la lista de tags: cada uno tiene un nombre y un color, y
 se pueden agregar, cambiar y eliminar. El color se elige en una paleta de
 cuadrados con colores predefinidos; el último cuadrado deja elegir cualquier
 otro. En el detalle de un entregable se elige
@@ -81,9 +169,9 @@ historial, que es contra lo que compara el repaso siguiente.
 
 **Copiar resumen** deja en el portapapeles un texto para compartir fuera de la
 herramienta, por chat o por correo: si llega a su fecha, cuánto trabajo falta y
-qué está sin definir. El del resumen general cubre todas las raíces; el del
-detalle (y el de la ficha del mapa), el entregable seleccionado con sus hijos
-directos.
+qué está sin definir. El del resumen general cubre todas las raíces, menos las
+despriorizadas; el del
+detalle, el entregable seleccionado con sus hijos directos.
 
 La **descripción** de un entregable se escribe en un diálogo aparte, con sitio
 para una larga y, al lado, cómo queda. En los datos el campo se sigue llamando
@@ -120,6 +208,7 @@ Un documento con una lista plana; el árbol sale del campo `padre`.
       "hecho": false,
       "despriorizado": false,
       "privado": false,
+      "separador": false,
       "nota": "",
       "dependeDe": [],
       "asignados": ["ana"],
@@ -149,6 +238,7 @@ Un documento con una lista plana; el árbol sale del campo `padre`.
 | `hecho` | booleano | Marcado como hecho. En una rama cubre todo lo que cuelga de ella. |
 | `despriorizado` | booleano | Ya no se tiene que hacer. Sigue en su sitio, pero no cuenta. En una rama cubre todo lo que cuelga de ella. |
 | `privado` | booleano | Raíz privada: se esconde, con todo lo que cuelga de ella, mientras está puesto «Ocultar privadas». Solo puede ser `true` en una raíz. |
+| `separador` | booleano | Raíz con una barra debajo que la separa de la siguiente, para agrupar raíces a la vista. No cuenta en nada. Solo puede ser `true` en una raíz; si el archivo lo trae en otro sitio, se quita al leerlo. |
 | `nota` | texto | Lo que la página llama «Descripción»: ayuda memoria, con negrita (`**así**`) y viñetas (líneas que empiezan por `- `). |
 | `dependeDe` | lista de ids | Lo que tiene que estar hecho antes. |
 | `asignados` | lista de ids de personas | Quién se encarga. Vale en hojas y en ramas. |
@@ -198,6 +288,10 @@ editar y el archivo no se toca.
 | Qué entra en un repaso, qué se anota y cómo se reparte el cambio entre avance, reestimación y alcance | `lib/repaso.js` |
 | Qué dependencias son válidas; validación del archivo | `lib/arbol.js` |
 | Qué es privado y cómo queda el documento al ocultarlo | `lib/privado.js` |
+| Dónde va la barra entre grupos de raíces, también con raíces ocultas | `lib/separadores.js`, función `raicesConBarraEncima` |
+| Qué se puede deshacer, cuántos pasos se recuerdan y qué cambios seguidos son un solo paso | `lib/historial.js` |
+| Cuándo se hace la copia del día y cuántas se conservan | `servidor/almacen.js`, constante `COPIAS_QUE_SE_CONSERVAN` |
+| Qué dice la Ayuda | `public/vista-ayuda.js`, constante `SECCIONES` |
 | Qué muestra cada filtro y cómo busca la búsqueda | `lib/filtros.js` |
 | Orden de la lista «Para empezar» | `lib/filtros.js`, función `ordenarParaEmpezar` |
 | Qué hace falta para terminar un entregable y cuál es su cadena más larga | `lib/camino.js`, función `caminoHasta` |
@@ -271,14 +365,32 @@ Las reglas en vigor:
   un descendiente, ni bloqueos circulares.
 - Solo una raíz se marca como **privada**, y con ella lo es todo lo que cuelga.
   Al colgar una raíz privada de otro entregable pierde la marca: pasa a ser tan
-  privada como su raíz nueva.
+  privada como su raíz nueva. Lo que sale de una raíz privada (al volverlo raíz
+  o al colgarlo de una que no lo es) deja de ser privado, y la página lo avisa,
+  sin nombres.
+- El **separador** también es solo de una raíz, y al colgarla de otro
+  entregable (o meterla un nivel) lo pierde. Una raíz a la vista lleva la barra
+  encima si alguna raíz entre la anterior a la vista (incluida) y ella, en el
+  orden real del documento, tiene separador; la primera a la vista nunca la
+  lleva. Con «Ocultar privadas» la regla mira el documento entero, pero solo
+  dice dónde va la barra.
 - Con «Ocultar privadas» puesto, la página trabaja como si lo privado no
   existiera: no suma, no dura, no carga a nadie y no bloquea, así que lo que
   esperaba a algo privado se ve como si no esperara a nada. Lo que se copia y
   se exporta en ese momento tampoco lo trae. Sin ponerlo, todo sale entero.
 - Los cambios se hacen siempre sobre todos los datos. Con lo privado oculto,
   cambiar las dependencias de un entregable conserva las que apuntan a algo
-  oculto, y subir o bajar una raíz la pasa de largo de las raíces ocultas.
+  oculto. Subir, bajar y meter un nivel pasan de largo a los hermanos que no
+  se ven, sea por «Ocultar privadas», por un filtro, por la búsqueda, por la
+  persona o por «Solo pendientes»: el hermano anterior o siguiente es el que
+  está a la vista.
+- Deshacer y rehacer cambian el documento entero por el de antes o el de
+  después; la revisión que usa el servidor para detectar otras pestañas nunca
+  retrocede. Crear un entregable, escribir su nombre y moverlo con el teclado
+  es un solo paso, aunque entre medias se pase con Tab por sus otros campos, y
+  si se descarta por quedar vacío no deja rastro. Si entre medias se hizo otro
+  cambio (moverlo con ↑ ↓ o con «Padre», o cambiar un campo y devolverlo a como
+  estaba), el descarte es un paso más, y deshacerlo lo trae de vuelta vacío.
 - El repaso con lo privado oculto lista y compara solo lo que se ve, y no
   enseña el historial, cuyos totales son de todo el trabajo. «Terminar repaso»
   anota siempre los totales de todo, también de lo oculto.
@@ -312,8 +424,8 @@ Las reglas en vigor:
 server.js      punto de entrada
 servidor/      HTTP y archivo de datos (app.js, almacen.js)
 lib/           lógica pura, compartida por el servidor, las pruebas y la página
-public/        la página: app.js (estado y guardado), vista-gestion.js, vista-mapa.js, vista-personas.js, vista-tags.js, vista-nota.js, vista-repaso.js
+public/        la página: app.js (estado, guardado y barra), vista-gestion.js, vista-mapa.js, vista-personas.js, vista-tags.js, vista-nota.js, vista-repaso.js, vista-ayuda.js, piezas.js y dom.js
 test/          pruebas con el runner de Node
 ejemplo/       datos inventados para probar
-datos/         tus datos (ignorada por git)
+datos/         tus datos y sus copias diarias en datos/copias/ (ignorada por git)
 ```

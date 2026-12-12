@@ -9,16 +9,21 @@ import {
   candidatosAPadre,
   completar,
   crear,
+  crearDetrasDe,
   descendientes,
   documentoVacio,
   eliminar,
   indexar,
+  meterUnNivel,
   mover,
   normalizar,
   nuevoId,
   quitarDependencia,
+  sacarUnNivel,
   validar,
 } from '../lib/arbol.js';
+import { filtrar } from '../lib/filtros.js';
+import { derivar } from '../lib/sumas.js';
 
 // a ─┬─ a1 ─── a1x
 //    └─ a2
@@ -112,6 +117,7 @@ test('normalizar: rellena los campos opcionales omitidos', () => {
     hecho: false,
     despriorizado: false,
     privado: false,
+    separador: false,
     nota: '',
     dependeDe: [],
     asignados: [],
@@ -245,6 +251,34 @@ test('cambiarPadre: una raíz privada deja de serlo al colgarla de otro', () => 
   assert.equal(indexar(cambiarPadre(movida, 'b', null)).porId.get('b').privado, false, 'al volver a ser raíz no recupera la marca');
 });
 
+test('separador: solo vale en una raíz, como «privado»', () => {
+  assert.deepEqual(validar(doc(actualizar(base(), 'a', { separador: true }))), []);
+  assert.throws(() => actualizar(base(), 'a1', { separador: true }), /raíz/);
+  assert.throws(() => crear(base(), { id: 'z', padre: 'a', separador: true }), /raíz/);
+  assert.match(validar(doc(base().map((e) => (e.id === 'a1' ? { ...e, separador: true } : e))))[0], /separador/);
+  assert.match(validar(doc(base().map((e) => (e.id === 'a' ? { ...e, separador: 'sí' } : e))))[0], /separador/);
+});
+
+test('separador: al leer un archivo, uno fuera de una raíz se quita en vez de invalidarlo', () => {
+  // Así lo deja una versión anterior a los separadores al colgar de otro una raíz que lo llevaba.
+  const leido = normalizar(doc(base().map((e) => (e.id === 'a' || e.id === 'a1' ? { ...e, separador: true } : e))));
+  assert.deepEqual(validar(leido), []);
+  assert.equal(indexar(leido.entregables).porId.get('a1').separador, false);
+  assert.equal(indexar(leido.entregables).porId.get('a').separador, true, 'el de una raíz se conserva');
+});
+
+test('separador: una raíz lo pierde al colgarla de otro o al meterla un nivel', () => {
+  const lista = actualizar(base(), 'b', { separador: true });
+  const movida = cambiarPadre(lista, 'b', 'a');
+  assert.equal(indexar(movida).porId.get('b').separador, false);
+  assert.deepEqual(validar(doc(movida)), []);
+  assert.equal(indexar(cambiarPadre(movida, 'b', null)).porId.get('b').separador, false, 'al volver a ser raíz no lo recupera');
+  assert.equal(indexar(meterUnNivel(lista, 'b')).porId.get('b').separador, false);
+  const conSeparador = actualizar(base(), 'a', { separador: true });
+  assert.equal(indexar(sacarUnNivel(conSeparador, 'a1')).porId.get('a1').separador, false, 'lo que sale a la raíz no lo trae');
+  assert.equal(indexar(mover(conSeparador, 'a', 1)).porId.get('a').separador, true, 'moverla entre raíces no lo quita');
+});
+
 test('agregarDependencia y quitarDependencia: de una en una, con las mismas reglas', () => {
   const lista = agregarDependencia(base(), 'a2', 'b');
   assert.deepEqual(indexar(lista).porId.get('a2').dependeDe, ['b']);
@@ -254,4 +288,81 @@ test('agregarDependencia y quitarDependencia: de una en una, con las mismas regl
   assert.throws(() => agregarDependencia(lista, 'a2', 'no-existe'), /No existe/);
   assert.deepEqual(indexar(quitarDependencia(lista, 'a2', 'b')).porId.get('a2').dependeDe, []);
   assert.equal(quitarDependencia(lista, 'a2', 'a1'), lista, 'no la tenía');
+});
+
+test('crearDetrasDe: nace como hermano, justo detrás de él y de lo que cuelga de él', () => {
+  assert.deepEqual(ids(crearDetrasDe(base(), 'a1', { id: 'n', nombre: 'N' })), ['a', 'a1', 'a1x', 'n', 'a2', 'b']);
+  assert.deepEqual(ids(crearDetrasDe(base(), 'a2', { id: 'n' })), ['a', 'a1', 'a1x', 'a2', 'n', 'b'], 'detrás del último');
+  const raiz = crearDetrasDe(base(), 'a', { id: 'n', padre: 'b', criticidad: 'media' });
+  assert.deepEqual(indexar(raiz).hijos.get(null), ['a', 'n', 'b'], 'el padre es el del hermano, no el de los datos');
+  assert.equal(indexar(raiz).porId.get('n').criticidad, 'media');
+  assert.deepEqual(validar(doc(raiz)), []);
+  assert.throws(() => crearDetrasDe(base(), 'zzz', { id: 'n' }), /No existe/);
+  assert.throws(() => crearDetrasDe(base(), 'a1', { id: 'a2' }), /Ya existe/);
+});
+
+test('meterUnNivel: pasa a ser el último hijo de su hermano anterior, con su subárbol', () => {
+  const lista = meterUnNivel(base(), 'a2');
+  assert.deepEqual(indexar(lista).hijos.get('a1'), ['a1x', 'a2']);
+  assert.deepEqual(ids(lista), ['a', 'a1', 'a1x', 'a2', 'b']);
+  const raiz = meterUnNivel(base(), 'b');
+  assert.deepEqual(indexar(raiz).hijos.get('a'), ['a1', 'a2', 'b']);
+  assert.deepEqual(validar(doc(raiz)), []);
+  const original = base();
+  assert.equal(meterUnNivel(original, 'a1'), original, 'sin hermano anterior no cambia nada');
+  assert.equal(meterUnNivel(original, 'a'), original);
+});
+
+test('meterUnNivel: sigue las reglas de cambiar de padre', () => {
+  const privada = actualizar(base(), 'b', { privado: true });
+  assert.equal(indexar(meterUnNivel(privada, 'b')).porId.get('b').privado, false, 'una raíz privada pierde la marca');
+  const conDependencia = actualizar(base(), 'b', { dependeDe: ['a'] });
+  assert.throws(() => meterUnNivel(conDependencia, 'b'), /ancestro/, 'no puede quedar colgando de lo que espera');
+});
+
+test('meterUnNivel: el hermano anterior es el anterior que se ve', () => {
+  // Raíces: a, b, c; b no se ve.
+  const lista = [...base(), completar({ id: 'c', nombre: 'C' })];
+  assert.deepEqual(indexar(meterUnNivel(lista, 'c', new Set(['b']))).hijos.get('a'), ['a1', 'a2', 'c']);
+  assert.equal(meterUnNivel(lista, 'b', new Set(['a', 'a1', 'a1x', 'a2'])), lista, 'si todos los anteriores están ocultos, no cambia nada');
+});
+
+test('meterUnNivel y mover: un hermano hecho que «Solo pendientes» deja fuera no cuenta', () => {
+  // Raíces: a, b (hecho), c. Con «Solo pendientes», b no se ve.
+  const lista = [...actualizar(base(), 'b', { hecho: true }), completar({ id: 'c', nombre: 'C' })];
+  const { visibles } = filtrar(derivar(lista), { soloPendientes: true });
+  const noSeVen = new Set(ids(lista).filter((id) => !visibles.has(id)));
+  assert.deepEqual([...noSeVen], ['b']);
+  const metido = meterUnNivel(lista, 'c', noSeVen);
+  assert.deepEqual(indexar(metido).hijos.get('a'), ['a1', 'a2', 'c'], 'cuelga del anterior que se ve, no del hecho');
+  assert.equal(indexar(metido).porId.get('c').hecho, false);
+  assert.deepEqual(indexar(mover(lista, 'c', -1, noSeVen)).hijos.get(null), ['c', 'a', 'b'], 'sube por encima del anterior que se ve');
+
+  // Raíces: b (hecho), c. Sin hermano anterior que se vea, no cambia nada.
+  const sinAnterior = lista.filter((e) => e.padre === null && e.id !== 'a');
+  const ocultos = new Set(ids(sinAnterior).filter((id) => !filtrar(derivar(sinAnterior), { soloPendientes: true }).visibles.has(id)));
+  assert.equal(meterUnNivel(sinAnterior, 'c', ocultos), sinAnterior);
+  assert.equal(mover(sinAnterior, 'c', -1, ocultos), sinAnterior);
+});
+
+test('sacarUnNivel: pasa a ser hermano de su padre, justo detrás de él', () => {
+  const lista = sacarUnNivel(base(), 'a1x');
+  assert.deepEqual(indexar(lista).hijos.get('a'), ['a1', 'a1x', 'a2']);
+  assert.deepEqual(ids(lista), ['a', 'a1', 'a1x', 'a2', 'b']);
+  const raiz = sacarUnNivel(base(), 'a1');
+  assert.deepEqual(indexar(raiz).hijos.get(null), ['a', 'a1', 'b'], 'de una raíz sale como raíz, justo detrás de ella');
+  assert.deepEqual(ids(raiz), ['a', 'a2', 'a1', 'a1x', 'b'], 'con su subárbol');
+  assert.deepEqual(validar(doc(raiz)), []);
+  const original = base();
+  assert.equal(sacarUnNivel(original, 'b'), original, 'una raíz no se saca más');
+});
+
+test('sacarUnNivel: sigue las reglas de cambiar de padre', () => {
+  // Fuera de una raíz privada, lo que sale a la raíz no es privado: la marca no se hereda al salir.
+  const privada = actualizar(base(), 'a', { privado: true });
+  const fuera = sacarUnNivel(privada, 'a1');
+  assert.equal(indexar(fuera).porId.get('a1').privado, false);
+  assert.deepEqual(validar(doc(fuera)), []);
+  const conDependencia = actualizar(base(), 'a1x', { dependeDe: ['b'] });
+  assert.deepEqual(indexar(sacarUnNivel(conDependencia, 'a1x')).porId.get('a1x').dependeDe, ['b'], 'conserva sus dependencias');
 });

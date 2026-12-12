@@ -28,9 +28,15 @@
     <span class="espacio"></span>
     <span id="estado-guardado" class="estado-guardado" role="status"></span>
     <button type="button" id="abrir-repaso" title="Poner al día cuánto le falta a cada hoja y ver si llega a su fecha">Repaso</button>
-    <button type="button" id="abrir-personas" title="Agregar, renombrar o eliminar personas">Personas</button>
-    <button type="button" id="abrir-tags" title="Crear tags con nombre y color, cambiarlos o eliminarlos">Tags</button>
-    <button type="button" id="exportar" title="Descargar todo el árbol en Markdown">Exportar</button>
+    <!-- Lo que se usa menos va en un menú: la barra se queda con lo de todos los días. -->
+    <button type="button" id="abrir-mas" popovertarget="menu-mas" aria-haspopup="menu" aria-controls="menu-mas" aria-expanded="false">Más ▾</button>
+    <div id="menu-mas" class="menu" popover role="menu" aria-label="Más">
+      <button type="button" role="menuitem" id="abrir-personas" title="Agregar, renombrar o eliminar personas">Personas</button>
+      <button type="button" role="menuitem" id="abrir-tags" title="Crear tags con nombre y color, cambiarlos o eliminarlos">Tags</button>
+      <button type="button" role="menuitem" id="exportar" title="Descargar todo el árbol en Markdown">Exportar</button>
+      <hr class="menu-separador">
+      <button type="button" role="menuitem" id="abrir-ayuda" title="Qué hace cada cosa y cómo se usa">Ayuda</button>
+    </div>
     <button type="button" id="crear-raiz" class="primario">+ Raíz</button>
   </header>
 
@@ -38,12 +44,14 @@
 
   <section id="resumen" class="resumen" aria-label="Resumen general"></section>
 
+  <!-- El detalle va fuera de las vistas: es el mismo panel en Gestión y en el Mapa. -->
   <main>
     <section id="vista-gestion" class="vista-gestion" aria-label="Gestión">
       <div id="tabla" class="tabla-marco"></div>
-      <aside id="detalle" class="detalle" aria-label="Detalle del entregable"></aside>
     </section>
     <section id="vista-mapa" class="vista-mapa" aria-label="Mapa" hidden></section>
+    <aside id="detalle" class="detalle" aria-label="Detalle del entregable"></aside>
+    <button type="button" id="mostrar-detalle" class="mostrar-detalle" title="Mostrar el detalle" aria-label="Mostrar el detalle" aria-controls="detalle" aria-expanded="false" data-foco="mostrar-detalle" hidden><span class="flecha" aria-hidden="true">«</span><span class="texto" aria-hidden="true">Detalle</span></button>
   </main>
 
   <div id="tostada" class="tostada" role="status" hidden></div>
@@ -73,6 +81,10 @@
 
   <dialog id="dialogo-nota" class="dialogo dialogo-nota" aria-label="Descripción">
     <div id="nota-cuerpo" class="nota-cuerpo"></div>
+  </dialog>
+
+  <dialog id="dialogo-ayuda" class="dialogo dialogo-ayuda" aria-labelledby="ayuda-titulo">
+    <div id="ayuda-cuerpo" class="ayuda-cuerpo"></div>
   </dialog>
 </body>
 </html>
