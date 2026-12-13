@@ -862,7 +862,15 @@ export function pintarDetalle(detalle, contexto) {
   const conRuta = (otro) => [...rutaDe(indice, otro), nombreDe(indice.porId.get(otro))].join(' › ');
   const dependientes = lista.filter((otro) => otro.dependeDe.includes(id));
   // Se buscan en el documento entero, para que lo oculto también cuente al evitar bloqueos circulares; se ofrecen solo las que se ven.
-  const dependenciasPosibles = candidatosADependencia(estado.doc.entregables, id).filter((d) => porId.has(d));
+  const dependenciasPosibles = new Set(candidatosADependencia(estado.doc.entregables, id).filter((d) => porId.has(d)));
+  // Se ofrecen como en «Padre»: el árbol con sangría. Con la ruta entera en cada
+  // línea la lista salía tan ancha que se iba de la ventana y no se leía. Lo que
+  // no puede ser dependencia pero tiene debajo algo que sí, sale sin poder
+  // elegirse, para que se vea de dónde cuelga cada una.
+  const contextoDeDependencias = new Set([...dependenciasPosibles].flatMap((d) => ancestros(indice, d)));
+  const opcionesDeDependencia = [...porId.keys()].filter((d) => dependenciasPosibles.has(d) || contextoDeDependencias.has(d));
+  /** El nombre con la sangría de su nivel, para las listas que muestran el árbol. Los espacios duros evitan que el navegador la colapse. */
+  const conSangria = (otro) => `${'   '.repeat(porId.get(otro).profundidad)}${nombreDe(indice.porId.get(otro))}`;
 
   pintarEn(
     detalle,
@@ -919,7 +927,7 @@ export function pintarDetalle(detalle, contexto) {
             onchange: (evento) => evento.target.value && acciones.agregarDependencia(id, evento.target.value),
           },
           h('option', { value: '' }, 'Agregar dependencia…'),
-          dependenciasPosibles.map((d) => h('option', { value: d }, conRuta(d))),
+          opcionesDeDependencia.map((d) => h('option', { value: d, disabled: !dependenciasPosibles.has(d) }, conSangria(d))),
         ),
       ],
       info.bloqueoHeredado.length > 0
@@ -940,7 +948,7 @@ export function pintarDetalle(detalle, contexto) {
         },
         h('option', { value: '', selected: e.padre === null }, '(ninguno: es raíz)'),
         candidatosAPadre(lista, id).map((p) =>
-          h('option', { value: p, selected: e.padre === p }, `${'   '.repeat(porId.get(p).profundidad)}${nombreDe(indice.porId.get(p))}`),
+          h('option', { value: p, selected: e.padre === p }, conSangria(p)),
         ),
       ),
       'Cambiar de padre mueve también todo lo que cuelga de él.',
