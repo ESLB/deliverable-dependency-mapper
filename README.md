@@ -92,11 +92,12 @@ flechas.
 con el nombre escrito lo confirma y crea el hermano siguiente justo debajo,
 listo para escribirlo (una racha); Intro o Esc en uno vacío termina la racha.
 El recién creado que se deja sin nombre y sin tocar nada más desaparece solo
-al salir de él (con Tab o con un clic fuera de su fila y de su detalle), sin
-aviso: un «+ hijo» de más no deja basura. Eliminar una hoja no pide
-confirmación; con algo colgando, sí. Subir, bajar (↑ ↓ o Alt+↑/↓) y meter un
-nivel (Alt+→) cuentan solo con los hermanos que se ven: con un filtro, una
-búsqueda o «Solo pendientes», el hermano de arriba es el de arriba a la vista.
+al salir de él (con Tab, con ↑ o ↓ o con un clic fuera de su fila y de su
+detalle), sin aviso: un «+ hijo» de más no deja basura. Eliminar una hoja no
+pide confirmación; con algo colgando, sí. Subir, bajar (botones ↑ ↓ o
+Alt+↑/↓) y meter un nivel (Alt+→) cuentan solo con los hermanos que se ven:
+con un filtro, una búsqueda o «Solo pendientes», el hermano de arriba es el de
+arriba a la vista.
 
 **Deshacer.** Ctrl+Z deshace el último cambio de los datos y Ctrl+Mayús+Z o
 Ctrl+Y lo rehacen; al eliminar, el aviso ofrece «Deshacer». Lo escrito en un
@@ -112,6 +113,7 @@ diálogo abierto no actúa.
 | Intro | nombre de uno recién creado | Lo confirma y crea el hermano siguiente |
 | Intro o Esc | uno recién creado y vacío | Lo descarta y termina la racha |
 | Intro | nombre o días | Confirma y sale del campo |
+| ↑ / ↓ | nombre de una fila | Pasar al nombre de la fila de arriba o de abajo, a la vista, y seleccionarla |
 | Alt+↑ / Alt+↓ | fila (no en desplegables ni en los días) | Mover entre los hermanos a la vista |
 | Alt+→ | fila | Meter un nivel: pasa a ser el último hijo de su hermano anterior a la vista |
 | Alt+← | fila | Sacar un nivel: pasa a ser hermano de su padre, justo detrás de él |

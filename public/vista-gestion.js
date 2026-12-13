@@ -248,6 +248,36 @@ function atajoDeFila(id, evento, acciones) {
   atajos[evento.key]();
 }
 
+/**
+ * ↑ y ↓ en el nombre de una fila pasan al nombre de la fila de arriba o de
+ * abajo, en el orden en que se ven (lo plegado y lo filtrado no está en la
+ * tabla), como en el Gantt. Llegar a ella la selecciona, como un clic (ver
+ * `onfocusin` de la fila), y salir del nombre lo guarda o descarta al recién
+ * creado vacío, como salir con Tab (ver `focusout` en app.js). Con Mayús, Ctrl
+ * o Cmd las flechas siguen siendo las del campo; con Alt mueven la fila.
+ * @returns {boolean} si la tecla era para eso y se pasó (o no había adónde)
+ */
+function pasarDeFila(evento) {
+  const vertical = evento.key === 'ArrowUp' || evento.key === 'ArrowDown';
+  if (!vertical || evento.isComposing || evento.altKey || evento.ctrlKey || evento.metaKey || evento.shiftKey) return false;
+  if (!evento.target.matches('input.nombre')) return false;
+  const nombres = [...evento.currentTarget.closest('tbody').querySelectorAll('tr.fila input.nombre')];
+  const otro = nombres[nombres.indexOf(evento.target) + (evento.key === 'ArrowDown' ? 1 : -1)];
+  // En la primera y la última no hace nada: tampoco lo del campo, que en Mac llevaría el cursor a un extremo.
+  evento.preventDefault();
+  if (!otro) return true;
+  // Sin el desplazamiento del navegador, que puede centrar la fila: se mueve lo
+  // justo para verla entera, también por debajo de la cabecera, que queda fija arriba.
+  otro.focus({ preventScroll: true });
+  const destino = otro.closest('tr');
+  destino.scrollIntoView({ block: 'nearest' });
+  const tapado = destino.closest('table').querySelector('th').getBoundingClientRect().bottom - destino.getBoundingClientRect().top;
+  if (tapado > 0) destino.closest('.tabla-marco').scrollTop -= tapado;
+  // El cursor, al final: listo para seguir escribiendo, sin nada seleccionado que una tecla borre.
+  otro.setSelectionRange(otro.value.length, otro.value.length);
+  return true;
+}
+
 /** `pulsado`: solo para los botones que ponen y quitan algo; dice si ahora está puesto. */
 function botonDeFila(texto, titulo, alPulsar, deshabilitado = false, pulsado = undefined) {
   return h(
@@ -320,8 +350,11 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
       dataset: { id },
       onclick: () => acciones.seleccionar(id),
       onfocusin: () => acciones.seleccionar(id),
-      // En la lista el sitio lo pone la regla, no el árbol: no hay hermanos entre los que moverse.
-      onkeydown: enLista ? undefined : (evento) => atajoDeFila(id, evento, acciones),
+      onkeydown: (evento) => {
+        if (pasarDeFila(evento)) return;
+        // En la lista el sitio lo pone la regla, no el árbol: no hay hermanos entre los que moverse.
+        if (!enLista) atajoDeFila(id, evento, acciones);
+      },
     },
     h(
       'td',

@@ -105,7 +105,7 @@ Cuenta igual que la **duración**: en cada nivel, lo paralelizable arranca a la 
       `- **+ Raíz** crea una raíz; **+ hijo**, en una fila, un hijo de ese entregable. Nace sin nombre, con el cursor en él.
 - Escribe el nombre y pulsa **Intro**: nace otro justo debajo, al mismo nivel, para seguir de corrido. Intro o **Esc** en el vacío terminan.
 - Lo recién creado que se deja sin nombre y sin tocar desaparece solo al salir de él.
-- **Mover** entre hermanos: ↑ y ↓ en la fila, o Alt+↑ y Alt+↓.
+- **Mover** entre hermanos: botones ↑ y ↓ de la fila, o Alt+↑ y Alt+↓.
 - **Meter un nivel** (Alt+→): pasa a colgar del hermano de arriba. **Sacar un nivel** (Alt+←): pasa a estar al lado de su padre, justo detrás.
 - Al mover y al meter un nivel solo cuentan los hermanos que se ven: con un filtro, una búsqueda o «Solo pendientes», el hermano de arriba es el de arriba a la vista.
 - **Cambiar de padre**: campo «Padre» del detalle. Se lleva todo lo que cuelga de él.
@@ -231,6 +231,7 @@ Con **Ocultar privadas** puesto, ni lo copiado ni lo exportado trae nada privado
           ['Intro o Esc', 'En uno recién creado y vacío: lo descarta.'],
           ['Intro', 'En un nombre o en los días: confirma y sale del campo.'],
           ['Tab / Mayús+Tab', 'Campo siguiente / anterior.'],
+          ['↑ / ↓', 'En un nombre: pasar al de la fila de arriba o de abajo, que queda seleccionada.'],
           ['Alt+↑ / Alt+↓', 'Mover entre hermanos (fuera de los desplegables y de los días).'],
           ['Alt+→', 'Meter un nivel: pasa a colgar del hermano de arriba que se ve.'],
           ['Alt+←', 'Sacar un nivel: pasa a estar al lado de su padre.'],
