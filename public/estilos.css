@@ -21,6 +21,10 @@
   --aviso: #b4530a;
   --aviso-suave: #fff3e6;
   --dependencia: #6a4ce2;
+  /* El «color de tag» de lo que no tiene tag: un gris neutro que tiñe como un
+     tag (ver `.fila` y `.nodo`), para que una fila sin tag no salte en blanco
+     entre las teñidas. Vale igual en el modo oscuro. */
+  --sin-tag: #a7a7a3;
   --sombra: 0 1px 2px rgba(11, 11, 11, 0.08), 0 2px 8px rgba(11, 11, 11, 0.06);
   --radio: 8px;
   /* La barra entre grupos de raíces (el «Separador debajo»): un bloque sólido,
@@ -247,8 +251,9 @@ button.peligro:hover:not(:disabled) { background: var(--alta); color: #fff; }
 .marca.privado { background: transparent; box-shadow: inset 0 0 0 1px var(--linea-fuerte); }
 /* Solo dice que está hecho: no se pulsa (se marca en el detalle). */
 .marca.hecho { padding: 0 2px; background: transparent; color: var(--hecho); font-size: 13px; font-weight: 700; line-height: 1.3; }
-/* Marcado para el foco. Como la ✓, solo lo dice: discreta, del color del acento. */
-.marca.en-foco { padding: 0 2px; background: transparent; color: var(--acento); font-size: 13px; line-height: 1.3; }
+/* Marcado en el foco activo: su número de prioridad, «#2». Como la ✓, solo lo
+   dice, en negrita y del color del acento (no en rojo: el rojo es atraso). */
+.marca.en-foco { padding: 0 2px; background: transparent; color: var(--acento); font-size: 12px; font-weight: 700; line-height: 1.3; font-variant-numeric: tabular-nums; }
 /* Traído al foco porque algo en foco lo espera: un aro punteado, más tenue que ◉, del color de las dependencias. */
 .marca.por-dependencia { padding: 0 2px; background: transparent; color: var(--dependencia); font-size: 13px; line-height: 1.3; }
 .marca.fecha { color: var(--tinta); font-variant-numeric: tabular-nums; }
@@ -352,13 +357,22 @@ main { flex: 1; min-height: 0; display: flex; gap: 12px; align-items: stretch; p
 }
 .tabla td { padding: 3px 8px; border-bottom: 1px solid var(--linea); vertical-align: middle; white-space: nowrap; }
 .tabla .c-criticidad select { width: 88px; }
-/* Las acciones quedan a la vista aunque la tabla no quepa a lo ancho. */
-.tabla .c-acciones { position: sticky; right: 0; background: var(--superficie); box-shadow: -1px 0 0 var(--linea); }
-.fila:hover .c-acciones { background: var(--superficie-2); }
-.fila.seleccionada .c-acciones { background: var(--acento-suave); }
+/* Las acciones quedan a la vista aunque la tabla no quepa a lo ancho. Van
+   del mismo fondo que su fila (`--tinte`, ver más abajo). */
+.tabla .c-acciones { position: sticky; right: 0; background: var(--tinte, var(--superficie)); box-shadow: -1px 0 0 var(--linea); }
 
-.fila:hover { background: var(--superficie-2); }
-.fila.seleccionada { background: var(--acento-suave); box-shadow: inset 3px 0 0 var(--acento); }
+/* Cada fila va teñida del color de su tag o, sin tag, de un gris tenue
+   (`--sin-tag`); algo más al pasar por encima. La seleccionada lleva su banda a
+   la izquierda y, sin tag, el fondo del acento. */
+.fila { --tinte: color-mix(in srgb, var(--tag, var(--sin-tag)) 17%, var(--superficie)); background: var(--tinte); }
+.fila:is(:hover, .seleccionada) { --tinte: color-mix(in srgb, var(--tag, var(--sin-tag)) 30%, var(--superficie)); }
+.fila.seleccionada:not(.con-tag) { --tinte: var(--acento-suave); }
+.fila.seleccionada { box-shadow: inset 3px 0 0 var(--acento); }
+/* Con el foco puesto, lo marcado en el foco activo: una franja del acento, más
+   ancha que la banda de la selección, y el nombre en negrita. Lo que cuelga de
+   ello, lo traído por dependencia y el contexto quedan como siempre. */
+.fila.enfocada { box-shadow: inset 6px 0 0 var(--acento); }
+.fila.enfocada .nombre { font-weight: 700; }
 .fila.raiz > td { border-top: 2px solid var(--linea-fuerte); }
 /* Barra entre grupos de raíces (el «Separador debajo» de una raíz): una banda
    sólida de lado a lado, también bajo los botones, sin bordes pegados. Así no
@@ -374,11 +388,6 @@ main { flex: 1; min-height: 0; display: flex; gap: 12px; align-items: stretch; p
 /* Lo despriorizado no va tachado como lo hecho: va en cursiva y lleva su marca. */
 .fila.despriorizado .nombre { font-style: italic; color: var(--tinta-2); }
 .fila:is(.hecho, .despriorizado) :is(.c-criticidad, .c-urgencia, .c-personas, .c-dias, .c-suma) { opacity: 0.5; }
-/* La fila con tag va teñida de su color; algo más al pasar por encima o al
-   seleccionarla, que además conserva su banda a la izquierda. */
-.fila.con-tag { --tinte: color-mix(in srgb, var(--tag) 17%, var(--superficie)); background: var(--tinte); }
-.fila.con-tag:is(:hover, .seleccionada) { --tinte: color-mix(in srgb, var(--tag) 30%, var(--superficie)); }
-.fila.con-tag .c-acciones { background: var(--tinte); }
 
 /* Todo se alinea con la línea del nombre; debajo de él puede ir una segunda línea con la fecha. */
 .celda-nombre { display: flex; align-items: flex-start; gap: 6px; padding-left: calc(var(--nivel) * 22px); overflow: hidden; }
@@ -637,7 +646,8 @@ button.enlace:hover:not(:disabled) { background: transparent; filter: brightness
   justify-content: space-between;
   border: 1px solid var(--linea-fuerte);
   border-radius: var(--radio);
-  background: var(--superficie);
+  /* Del color de su tag o, sin tag, del gris tenue, como la fila en Gestión. */
+  background: color-mix(in srgb, var(--tag, var(--sin-tag)) 17%, var(--superficie));
   box-shadow: var(--sombra);
   cursor: pointer;
   transition: left 0.18s ease, top 0.18s ease;
@@ -656,13 +666,18 @@ button.enlace:hover:not(:disabled) { background: transparent; filter: brightness
 .nodo.despriorizado .nodo-nombre { font-style: italic; }
 .nodo.despriorizado .nodo-suma { font-style: italic; }
 .nodo.contexto { opacity: 0.5; }
-.nodo.con-tag { background: color-mix(in srgb, var(--tag) 17%, var(--superficie)); }
 .nodo.seleccionado { outline: 2.5px solid var(--acento); outline-offset: 1px; }
 .nodo.relacionado:not(.seleccionado) { outline: 2px solid var(--dependencia); outline-offset: 1px; }
+/* Con el foco puesto, lo marcado en el foco activo: el borde más grueso y del
+   acento (conserva si es discontinuo), y el nombre en negrita. La selección es
+   el contorno de fuera, así que las dos cosas se ven a la vez. */
+.nodo.enfocado { border-width: 3px; border-color: var(--acento); }
 .nodo-cabecera { display: flex; align-items: center; gap: 6px; }
 .nodo-cabecera .marca { flex: none; }
 .nodo-nombre { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nodo.hoja .nodo-nombre { font-weight: 500; }
+/* Después de la regla de la hoja, para que gane también en una hoja. */
+.nodo.enfocado .nodo-nombre { font-weight: 700; }
 .visto { color: var(--hecho); }
 .nodo-etiquetas, .nodo-pie { display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; }
 .nodo-pie .nodo-suma { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -778,11 +793,18 @@ button.enlace:hover:not(:disabled) { background: transparent; filter: brightness
   overflow: hidden;
 }
 .gantt-fila.seleccionada .gantt-nombre { background: var(--acento-suave); box-shadow: inset 3px 0 0 var(--acento); }
+/* Con el foco puesto, lo marcado en el foco activo: como en Gestión, la franja
+   del acento y el nombre en negrita, y su barra con un borde. */
+.gantt-fila.enfocada .gantt-nombre { box-shadow: inset 6px 0 0 var(--acento); }
+.gantt-fila.enfocada .gantt-titulo { font-weight: 700; }
+.gantt-fila.enfocada :is(.gantt-barra, .gantt-rama, .gantt-incognita) { box-shadow: 0 0 0 1.5px var(--superficie), 0 0 0 3.5px var(--tinta); }
 .gantt-nombre:focus-visible { outline-offset: -2px; }
 .gantt-nombre .alternar { width: 18px; height: 22px; font-size: 15px; }
 .gantt-nombre .marca { flex: none; }
 .gantt-textos { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .gantt-titulo, .gantt-debajo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* El número de prioridad, en la línea del nombre y justo antes de él. */
+.gantt-titulo > .marca.en-foco { margin-right: 4px; padding: 0; }
 .gantt-titulo { font-size: 13.5px; line-height: 17px; }
 .gantt-fila.raiz .gantt-titulo { font-weight: 700; }
 .gantt-fila.rama .gantt-titulo { font-weight: 600; }
@@ -897,6 +919,33 @@ button.enlace:hover:not(:disabled) { background: transparent; filter: brightness
 .persona-nueva { display: flex; gap: 8px; margin-bottom: 12px; }
 .persona-nueva input { flex: 1; min-width: 0; }
 /* Diálogo de tags: como el de personas, con el color delante del nombre. */
+/* Prioridades del foco activo: una lista larga que se desplaza dentro del
+   diálogo; los botones de abajo quedan siempre a la vista. */
+.dialogo-prioridades { width: min(760px, 94vw); max-width: none; }
+.prioridades { list-style: none; margin: 0 0 12px; padding: 0; max-height: 62vh; overflow: auto; border-top: 1px solid var(--linea); }
+.prioridad { padding: 8px 4px 10px; border-bottom: 1px solid var(--linea); }
+.prioridad:focus-visible { outline-offset: -2px; }
+.prioridad-cabecera { display: flex; align-items: flex-start; gap: 10px; }
+/* El número, como junto al nombre en las vistas: negrita y del acento. */
+.prioridad-numero { flex: none; min-width: 2.4em; color: var(--acento); font-weight: 700; font-variant-numeric: tabular-nums; }
+.prioridad-textos { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.prioridad-nombre { font-weight: 600; overflow-wrap: anywhere; }
+.prioridad.hecho .prioridad-nombre { text-decoration: line-through; color: var(--tinta-2); }
+.prioridad.despriorizado .prioridad-nombre { font-style: italic; color: var(--tinta-2); }
+.prioridad-datos { color: var(--tinta-2); font-size: 12.5px; }
+.prioridad-botones { flex: none; display: flex; gap: 2px; }
+/* Discretos: sin borde hasta pasar por encima. */
+.boton-orden { width: 26px; height: 24px; padding: 0; border-color: transparent; background: transparent; color: var(--tinta-2); }
+.boton-orden:hover:not(:disabled) { border-color: var(--linea-fuerte); color: var(--tinta); }
+.boton-orden:disabled { opacity: 0.3; }
+.prioridad-bloque { margin: 6px 0 0 calc(2.4em + 10px); }
+.dialogo .prioridad-bloque h3 { margin: 0 0 2px; color: var(--tinta-2); font-size: 12px; font-weight: 600; }
+.prioridad-bloque :is(ol, ul) { margin: 0; padding-left: 1.4em; font-size: 13px; }
+.prioridad-bloque ul { list-style: disc; }
+.prioridad-bloque ul > li { margin-left: calc(var(--nivel, 0) * 18px); }
+.prioridad-resto { color: var(--tinta-2); }
+.dialogo .prioridades-vacio { margin: 4px 0 16px; }
+
 .dialogo-tags { width: min(520px, 92vw); max-width: none; }
 .tags { list-style: none; margin: 0 0 12px; padding: 0; max-height: 46vh; overflow: auto; border-top: 1px solid var(--linea); }
 .tags li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--linea); }

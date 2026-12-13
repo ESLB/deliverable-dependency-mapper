@@ -151,6 +151,8 @@ se acaba de elegir), y con un diálogo abierto no actúa.
 | ↓ / ↑, Intro, Esc | «Depende de» y «Padre», en el detalle | Recorrer los resultados, elegir (en «Depende de» el campo queda listo para otra), cerrar la lista; otro Esc o Tab sale sin cambiar nada |
 | Esc | búsqueda | Borrarla |
 | ↑ / ↓ | menú «Más» o del foco | Pasar de una opción a otra |
+| Alt+↑ / Alt+↓ | un enfocado en «Prioridades…» | Subirlo o bajarlo en el orden de prioridad |
+| ↑ / ↓ | un enfocado en «Prioridades…» | Pasar al de arriba o al de abajo |
 | Intro | días, en el repaso | Dar la hoja por revisada y pasar a la siguiente |
 | Ctrl+B | descripción | Negrita |
 | Intro, Tab, Mayús+Tab | viñeta de la descripción | Abrir la siguiente, meterla un nivel, sacarla |
@@ -185,8 +187,9 @@ Las tres vistas comparten el resumen general, la exportación a Markdown,
 - **Persona**: solo lo asignado a una persona.
 - **Foco** (el botón «Foco · N», junto al de persona): para trabajar con unos
   pocos entregables de cualquier nivel. Se marcan con ◎ en su fila (o Ctrl+.
-  en ella), con «En foco» en su detalle (en las tres vistas) y se ven con ◉
-  junto al nombre, también en el Mapa y el Gantt. Las marcas son datos: se
+  en ella), con «En foco» en su detalle (en las tres vistas) y se ven con su
+  número de prioridad delante del nombre («#1», en negrita y del color del
+  acento), también en el Mapa y el Gantt. Las marcas son datos: se
   guardan en el archivo y se deshacen. El botón cuenta lo marcado y, pulsado
   (o con Ctrl+Mayús+.), deja ver solo lo marcado y lo que cuelga de ello, con
   sus ancestros atenuados como contexto, en las tres vistas (en el Gantt «Por
@@ -194,13 +197,39 @@ Las tres vistas comparten el resumen general, la exportación a Markdown,
   se recuerda al recargar. Solo esconde: sumas, duración, plazos, el programa
   del Gantt y el resumen se calculan con todo, y se sigue plegando. Cuentan
   solo las marcas a la vista (no las de lo privado oculto).
+  Con el foco puesto, lo marcado en el activo se resalta para no perderlo
+  entre lo demás: en Gestión, una franja del acento en el borde izquierdo (más
+  ancha que la de la selección) y el nombre en negrita; en el Mapa, la tarjeta
+  con el borde más grueso y del acento y el nombre en negrita; en el Gantt, la
+  franja y la negrita en su nombre y un borde en su barra. Lo que cuelga de
+  ello, lo traído por dependencia y los ancestros atenuados quedan como
+  siempre. Sin el foco puesto no se resalta nada.
+  - **Orden de prioridad.** Cada foco ordena lo marcado en él: todo lleva
+    número, de 1 en adelante y sin huecos, y una misma tarea puede ser #1 en
+    un foco y #4 en otro. Las vistas enseñan el número del foco activo (el
+    botón ◎ de la fila sigue siendo ◎ o ◉: es el que marca). Lo recién
+    marcado entra al final; al desmarcar, eliminar o quitar las marcas, los de
+    detrás suben solos. Un archivo sin orden guardado abre con el orden del
+    árbol. El orden solo informa: no cambia fechas, ni el Gantt, ni el orden
+    del árbol.
+  - **Prioridades…** (en el menú del foco) abre un diálogo con lo marcado en
+    el activo, en su orden: cada uno con su número, nombre, responsables (las
+    personas asignadas a él) y fecha tentativa (escrita como en «Copiar
+    resumen»), y debajo, si tiene algo, **Necesita antes** (lo pendiente que
+    hace falta antes para terminarlo, toda la cadena, en el orden en que hay
+    que hacerlo; lo que necesitan dos enfocados sale en los dos) e **Incluye**
+    (lo pendiente que cuelga de él, en el orden del árbol y sangrado por
+    nivel). Se reordena con ↑ y ↓ de cada uno o con Alt+↑/↓, también con el
+    foco puesto, y se deshace con Ctrl+Z (con el diálogo cerrado). **Copiar en
+    Markdown** deja en el portapapeles lo mismo que se ve. Sin nada marcado lo
+    dice en una línea.
   - **Varios focos.** Lo marcado se agrupa en focos con nombre («Hoy»,
     «Pedido de Ana», «Comité»), y un entregable puede estar en varios. Siempre
     hay uno **activo**: lo que se marca con ◎ o Ctrl+. va a él, y el botón lo
     nombra y cuenta lo suyo («Hoy · 3»). La flecha ▾ pegada al botón abre su
     menú: los focos, con el activo señalado y cuántos tiene marcados cada uno
     (elegir uno lo hace activo), «Quitar las marcas de «…»» (las del activo, de
-    una vez) y «Gestionar focos…», un diálogo para crearlos (el nuevo pasa a ser
+    una vez), «Prioridades…» (ver arriba) y «Gestionar focos…», un diálogo para crearlos (el nuevo pasa a ser
     el activo), renombrarlos y eliminarlos (sin preguntar: el aviso ofrece
     «Deshacer»; el único que queda no se elimina). Con más de un foco, el detalle tiene
     una casilla por foco, para meter o sacar el entregable de cualquiera sin
@@ -220,7 +249,8 @@ Las tres vistas comparten el resumen general, la exportación a Markdown,
     despriorizarse o quitarse la dependencia. Lo que espera a lo marcado no
     entra.
   - Con el foco puesto se actualiza pero no se reorganiza: se cambia todo lo
-    de cada entregable (nombre, estado, días, personas, fechas, marcas…), pero
+    de cada entregable (nombre, estado, días, personas, fechas, marcas, orden
+    de prioridad…), pero
     no se crea, no se mueve, no se cambia de nivel ni de padre, no se duplica
     ni se elimina. Esos botones están deshabilitados y sus atajos solo lo
     avisan; Intro en un nombre solo lo confirma.
@@ -298,8 +328,9 @@ nombre, eliminarlas y ver cuánto tiene asignado cada una.
 se pueden agregar, cambiar y eliminar. El color se elige en una paleta de
 cuadrados con colores predefinidos; el último cuadrado deja elegir cualquier
 otro. En el detalle de un entregable se elige
-su tag; su fila en Gestión y su tarjeta en el Mapa toman ese color. El nombre
-del tag no se repite en la fila: se ve en el detalle. Sirven para organizar a
+su tag; su fila en Gestión y su tarjeta en el Mapa toman ese color, y las que
+no tienen tag van de un gris tenue, para que no salten en blanco entre las
+teñidas. El nombre del tag no se repite en la fila: se ve en el detalle. Sirven para organizar a
 la vista: no cuentan en nada.
 
 **Calendario** (en «Más ▾») abre lo que no se trabaja: los **feriados**, que
@@ -359,7 +390,7 @@ Un documento con una lista plana; el árbol sale del campo `padre`.
   "revision": 12,
   "personas": [{ "id": "ana", "nombre": "Ana", "libres": [{ "desde": "2027-01-04", "hasta": "2027-01-08", "parte": "dia" }] }],
   "tags": [{ "id": "diseno", "nombre": "Diseño", "color": "#8b5cf6" }],
-  "focos": [{ "id": "foco", "nombre": "Foco" }, { "id": "hoy", "nombre": "Hoy" }],
+  "focos": [{ "id": "foco", "nombre": "Foco", "orden": [] }, { "id": "hoy", "nombre": "Hoy", "orden": ["web"] }],
   "feriados": [{ "desde": "2026-12-25", "hasta": "2026-12-25", "parte": "dia" }],
   "entregables": [
     {
@@ -417,7 +448,7 @@ Un documento con una lista plana; el árbol sale del campo `padre`.
 | `dependeDe` | lista de ids | Lo que tiene que estar hecho antes. |
 | `asignados` | lista de ids de personas | Quién se encarga. Vale en hojas y en ramas. |
 | `tag` | id de un tag o `null` | El tag que le da su color. Vale en hojas y en ramas, y no se hereda. |
-| `focos` | lista de ids de focos | Los focos en los que está marcado: con el foco puesto se ve solo lo marcado en el activo, lo que cuelga de ello y lo pendiente que lo bloquea. No cuenta en nada. Una copia nace sin ninguno. |
+| `focos` | lista de ids de focos | Los focos en los que está marcado: con el foco puesto se ve solo lo marcado en el activo, lo que cuelga de ello y lo pendiente que lo bloquea. No cuenta en nada. Una copia nace sin ninguno. Su lugar en el orden de prioridad de cada foco lo dice el `orden` del foco. |
 
 Cada persona de `personas` tiene un `id` único, un `nombre` y sus días libres
 (`libres`). Los entregables la nombran por su id: por eso cambiarle el nombre
@@ -430,11 +461,16 @@ mañana es de 9am a 2pm y la tarde de 2pm a 6pm. Al leer se ordenan por
 `desde`; escritos a mano, sin `hasta` son un solo día y sin `parte`, el día
 entero. Un archivo sin ellos vale como sin feriados ni días libres.
 
-Cada foco de `focos` tiene un `id` único y un `nombre`; los entregables lo
-nombran por su id. Siempre hay al menos uno: un archivo sin la lista (o con
+Cada foco de `focos` tiene un `id` único, un `nombre` y su `orden` de
+prioridad: los ids de lo marcado en él, del n.º 1 al último. Los entregables
+lo nombran por su id. Siempre hay al menos uno: un archivo sin la lista (o con
 ella vacía) recibe uno llamado «Foco», y lo que un archivo de antes marcaba con
-`"enFoco": true` pasa al primero al leerlo. Cuál es el activo y si está puesto
-es de la pantalla, no del archivo.
+`"enFoco": true` pasa al primero al leerlo. Lo que está marcado lo dicen los
+entregables (`focos`); `orden` solo dice en qué lugar va cada uno, y al leer
+se pone al día con eso: un foco sin `orden` (los de antes) lo recibe en el
+orden del árbol, y uno que no cuadra pierde lo que no está marcado y suma al
+final lo que falta. Cuál es el activo y si está puesto es de la pantalla, no
+del archivo.
 
 Cada tag de `tags` tiene un `id` único, un `nombre` y un `color` escrito como
 `"#8b5cf6"`. Los entregables también lo nombran por su id: cambiarle el nombre
@@ -492,6 +528,9 @@ editar y el archivo no se toca.
 | Qué muestra cada filtro y cómo busca la búsqueda | `lib/filtros.js` |
 | En qué orden ofrece el buscador de «Depende de» y «Padre» y qué coincide | `lib/buscador.js`, funciones `ordenarPorCercania` y `buscarEntre`; cuántos pinta, `public/buscador.js`, constante `TOPE` |
 | Nombres de foco válidos; qué pasa al renombrar o eliminar un foco (el último no se elimina) y al quitar sus marcas; cómo se lee un archivo sin focos o con `enFoco` | `lib/focos.js` |
+| Orden de prioridad de cada foco: dónde entra lo recién marcado, cómo se cierra la numeración, cómo se lee un archivo sin orden, cómo se reordena | `lib/focos.js`, funciones `marcar`, `alinearOrdenes`, `conLista`, `ordenDelFoco` y `moverEnElOrden` |
+| Qué dice «Prioridades…» y lo que copia: qué necesita antes cada enfocado y en qué orden, qué incluye, cómo se escriben responsables y fecha, y el Markdown | `lib/prioridades.js` |
+| Cómo se resalta lo marcado con el foco puesto | `public/piezas.js`, función `estaResaltado`, y en `public/estilos.css`, las reglas `.fila.enfocada`, `.nodo.enfocado` y `.gantt-fila.enfocada` |
 | Qué se ve con el foco puesto (lo marcado en el foco activo y lo que cuelga de ello, lo que lo bloquea, y sus ancestros de contexto) | `lib/filtros.js`, funciones `idsDelFoco`, `dependenciasDelFoco` y `alcanceDelFoco` |
 | Qué no se puede hacer con el foco puesto | `public/piezas.js`, función `motivoParaNoReorganizar`, y `public/app.js`, constante `REORGANIZAN` |
 | Cuándo se quita solo el foco; qué foco pasa a ser el activo si el suyo deja de existir | `public/app.js`, funciones `revisarFoco` y `recalcular` |
@@ -501,7 +540,7 @@ editar y el archivo no se toca.
 | Qué personas muestra cada entregable | `lib/sumas.js`, función `derivar` |
 | Nombres y colores de tag válidos; qué pasa al cambiar o eliminar un tag; qué colores ofrece la paleta y en qué orden se proponen para un tag nuevo | `lib/tags.js`, constante `PALETA` |
 | Cómo se ve la barra entre grupos de raíces | `public/estilos.css`, variable `--barra-de-grupos` |
-| Cuánto tiñe un tag la fila y la tarjeta | `public/estilos.css`, reglas `.fila.con-tag` y `.nodo.con-tag` |
+| Cuánto tiñe un tag la fila y la tarjeta, y el gris de lo que no tiene tag | `public/estilos.css`, reglas `.fila` y `.nodo`, y variable `--sin-tag` |
 | Formato de la exportación | `lib/markdown.js` |
 | Qué dice el resumen en texto para compartir | `lib/resumen.js` |
 
@@ -651,7 +690,7 @@ Las reglas en vigor:
 server.js      punto de entrada
 servidor/      HTTP y archivo de datos (app.js, almacen.js)
 lib/           lógica pura, compartida por el servidor, las pruebas y la página
-public/        la página: app.js (estado, guardado y barra), vista-gestion.js, vista-mapa.js, vista-gantt.js, vista-personas.js, vista-tags.js, vista-calendario.js, vista-nota.js, vista-repaso.js, vista-ayuda.js, buscador.js, piezas.js y dom.js
+public/        la página: app.js (estado, guardado y barra), vista-gestion.js, vista-mapa.js, vista-gantt.js, vista-personas.js, vista-focos.js, vista-prioridades.js, vista-tags.js, vista-calendario.js, vista-nota.js, vista-repaso.js, vista-ayuda.js, buscador.js, piezas.js y dom.js
 test/          pruebas con el runner de Node
 ejemplo/       datos inventados para probar
 datos/         tus datos y sus copias diarias en datos/copias/ (ignorada por git)

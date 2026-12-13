@@ -13,7 +13,7 @@ import { formatoDias, textoSuma } from '/lib/sumas.js';
 import { ordenarTags } from '/lib/tags.js';
 import { buscadorDeEntregable, despuesDePintar } from './buscador.js';
 import { h, pintarEn } from './dom.js';
-import { MARCA_DE_FOCO, QUE_ES_PRIVADA, QUE_ES_SEPARADOR, atajoDeFoco, atajoDePlegado, caminoQueMostrar, chipsDePersonas, clasesDeCriticidad, diasEscritos, duracionQueMostrar, estaEnElFoco, fechaQueMostrar, lineaDeFecha, motivoParaNoReorganizar, nombreDe, nombreDelFoco, notaConFormato, origenDeCriticidad, plegadoDeTodo, queEsEnFoco, resumenDeNota, rutaDe, senalDelFoco, textoDeCadena, textoDeRevision, textoDeSolape, textoDeTodo, textoDelFoco, tituloDeCriticidad } from './piezas.js';
+import { MARCA_DE_FOCO, QUE_ES_PRIVADA, QUE_ES_SEPARADOR, atajoDeFoco, atajoDePlegado, caminoQueMostrar, chipsDePersonas, clasesDeCriticidad, diasEscritos, duracionQueMostrar, estaEnElFoco, estaResaltado, fechaQueMostrar, lineaDeFecha, motivoParaNoReorganizar, nombreDe, nombreDelFoco, notaConFormato, numeroDePrioridad, origenDeCriticidad, plegadoDeTodo, queEsEnFoco, resumenDeNota, rutaDe, senalDelFoco, textoDeCadena, textoDeRevision, textoDeSolape, textoDeTodo, textoDelFoco, tituloDeCriticidad } from './piezas.js';
 
 const DE_MAYOR_A_MENOR = [...NIVELES].reverse();
 
@@ -432,9 +432,11 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
         info.despriorizado && 'despriorizado',
         !estado.filtrado.coincidencias.has(id) && 'contexto',
         estado.seleccion === id && 'seleccionada',
+        // Con el foco puesto, lo marcado en el activo lleva una franja del acento y el nombre en negrita.
+        estaResaltado(estado, id) && 'enfocada',
         tag && 'con-tag',
       ],
-      // La fila toma el color de su tag (ver `.fila.con-tag` en estilos.css). El nombre del tag no se repite en ella: está en el detalle.
+      // La fila toma el color de su tag (ver `.fila.con-tag` en estilos.css); sin tag, un gris tenue. El nombre del tag no se repite en ella: está en el detalle.
       style: tag && { '--tag': tag.color },
       dataset: { id },
       onclick: () => acciones.seleccionar(id),
@@ -459,10 +461,12 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
         h(
           'div',
           { class: 'nombre-y-fecha' },
-          // La señal del foco va pegada al nombre, en su misma línea: el nombre se
-          // estrecha y ella no se corta, por honda que esté la fila. Siempre hay
-          // envoltorio, para que marcar no rehaga el campo que tiene el cursor.
-          h('div', { class: 'linea-del-nombre' }, c.nombre(), senalDelFoco(id, estado)),
+          // El número de prioridad va justo antes del nombre y la señal ◌ justo
+          // después, en su misma línea: el nombre se estrecha y ellas no se
+          // cortan, por honda que esté la fila. Siempre hay envoltorio, y el
+          // hueco del número está aunque no haya número (escondido), para que
+          // marcar o desmarcar no rehaga el campo que tiene el cursor.
+          h('div', { class: 'linea-del-nombre' }, numeroDePrioridad(estado, id) ?? h('span', { class: 'hueco-de-prioridad', hidden: true }), c.nombre(), senalDelFoco(id, estado)),
           (fecha || marcadoParalelo) &&
             h(
               'span',

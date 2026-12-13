@@ -19,7 +19,7 @@ import { ordenarPersonas } from '/lib/personas.js';
 import { raicesConBarraEncima } from '/lib/separadores.js';
 import { formatoDias } from '/lib/sumas.js';
 import { h, pintarEn, s } from './dom.js';
-import { atajoDePlegado, nombreDe, rutaDe, senalDelFoco, textoDelFoco } from './piezas.js';
+import { atajoDePlegado, estaResaltado, nombreDe, numeroDePrioridad, rutaDe, senalDelFoco, textoDelFoco } from './piezas.js';
 
 export const MODOS_DEL_GANTT = ['entregable', 'persona'];
 export const ESCALAS_DEL_GANTT = Object.keys(ESCALAS);
@@ -391,7 +391,8 @@ export function crearGantt(seccion, { acciones }) {
         onkeydown: (evento) => teclaEnNombre(evento, fila),
       },
       alternador,
-      h('div', { class: 'gantt-textos' }, h('span', { class: 'gantt-titulo' }, nombreDe(e)), debajo && h('span', { class: 'gantt-debajo' }, debajo)),
+      // El número de prioridad va dentro de la línea del nombre, justo antes de él, como en Gestión.
+      h('div', { class: 'gantt-textos' }, h('span', { class: 'gantt-titulo' }, numeroDePrioridad(estado, fila.id), nombreDe(e)), debajo && h('span', { class: 'gantt-debajo' }, debajo)),
       senalDelFoco(fila.id, estado),
     );
   }
@@ -601,6 +602,8 @@ export function crearGantt(seccion, { acciones }) {
             fila.separador && 'separador',
             !estado.filtrado.coincidencias.has(fila.id) && 'contexto',
             estado.seleccion === fila.id && 'seleccionada',
+            // Con el foco puesto, lo marcado en el activo: como en Gestión, franja y negrita en el nombre, y su barra con borde.
+            estaResaltado(estado, fila.id) && 'enfocada',
           ],
           style: { width: `${ancho}px` },
           dataset: { id: fila.clave, entregable: fila.id },

@@ -133,7 +133,7 @@ test('normalizar: rellena los campos opcionales omitidos', () => {
   assert.deepEqual(normal.repasos, [], 'un documento sin repasos vale como una lista vacía');
   assert.equal(normal.fotoDeRepaso, null);
   assert.deepEqual(normal.feriados, [], 'un documento sin feriados vale como una lista vacía');
-  assert.deepEqual(documentoVacio(), { version: 1, revision: 0, personas: [], tags: [], focos: [{ id: 'foco', nombre: 'Foco' }], feriados: [], entregables: [], repasos: [], fotoDeRepaso: null });
+  assert.deepEqual(documentoVacio(), { version: 1, revision: 0, personas: [], tags: [], focos: [{ id: 'foco', nombre: 'Foco', orden: [] }], feriados: [], entregables: [], repasos: [], fotoDeRepaso: null });
 });
 
 test('validar: la estimación inicial, el momento de la revisión y la marca de paralelizable', () => {

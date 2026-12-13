@@ -41,7 +41,7 @@ export function textoDelFoco(estado) {
   return ui.focoPuesto && marcados(derivados.indice, ui.focoActivo).length > 0 ? `lo que está en ${nombreDelFoco(estado)}` : null;
 }
 
-/** La marca del foco: en el botón de la fila, sin poner (◎) o puesta (◉); junto al nombre, solo puesta. */
+/** La marca del foco en el botón de la fila que mete o saca del activo: sin poner (◎) o puesta (◉). */
 export const MARCA_DE_FOCO = { sin: '◎', con: '◉' };
 
 /** Qué es marcar en un foco, para los títulos. `donde`: como lo da `nombreDelFoco`. */
@@ -49,14 +49,35 @@ export const queEsEnFoco = (donde = 'foco') =>
   `Marcado para trabajar con él: con ${donde === 'foco' ? '«Foco»' : donde} puesto en la barra (Ctrl+Mayús+.), solo se ve lo marcado, lo que cuelga de ello y lo pendiente que lo bloquea.`;
 
 /**
- * Junto al nombre de lo marcado en el foco activo, en la fila, la tarjeta del
- * Mapa y la fila del Gantt. Solo lo dice: se marca en la fila o en el detalle.
- * Sin `estado` (la leyenda de la Ayuda), no nombra ningún foco.
+ * Lo marcado en el foco activo, con el foco puesto: lo que se vino a ver. Las
+ * vistas lo resaltan (en Gestión, una franja del acento y el nombre en
+ * negrita; en el Mapa y el Gantt, lo equivalente) para distinguirlo de lo que
+ * cuelga de ello, de lo traído por dependencia y del contexto. Sin el foco
+ * puesto, nada se resalta: la señal junto al nombre basta.
  */
-export function senalDeFoco(estado = null) {
-  const titulo = estado ? `En ${nombreDelFoco(estado)}` : 'En foco';
-  return h('span', { class: 'marca en-foco', role: 'img', title: titulo, 'aria-label': titulo }, MARCA_DE_FOCO.con);
+export const estaResaltado = (estado, id) => estado.ui.focoPuesto && estaEnElFoco(estado, id);
+
+/**
+ * El número de lo marcado en el foco activo en su orden de prioridad, «#1»,
+ * «#2»… (ver `ordenDelFoco`; app.js deja los números en
+ * `estado.numerosDelFoco`). Solo lo dice: se marca en la fila o en el detalle,
+ * y se ordena en «Prioridades…». Sin `estado` (la leyenda de la Ayuda), un
+ * ejemplo que no nombra ningún foco.
+ */
+export function senalDeFoco(estado = null, id = null) {
+  const numero = estado ? estado.numerosDelFoco.get(id) : 1;
+  const donde = estado ? nombreDelFoco(estado) : 'foco';
+  const titulo = `${donde === 'foco' ? 'En foco' : `En ${donde}`}: el n.º ${numero} por prioridad.`;
+  return h('span', { class: 'marca en-foco', role: 'img', title: titulo, 'aria-label': titulo }, `#${numero}`);
 }
+
+/**
+ * Justo antes del nombre, a su izquierda, en la fila, la tarjeta del Mapa y la
+ * fila del Gantt: el número de prioridad (ver `senalDeFoco`) si está marcado
+ * en el foco activo, con el foco puesto o sin él; si no, null.
+ * @returns {Element|null}
+ */
+export const numeroDePrioridad = (estado, id) => (estaEnElFoco(estado, id) ? senalDeFoco(estado, id) : null);
 
 /** La señal de lo que el foco trae por dependencia: de la familia de ◉ y más tenue que ella. */
 export const MARCA_POR_DEPENDENCIA = '◌';
@@ -65,16 +86,17 @@ export const MARCA_POR_DEPENDENCIA = '◌';
 const NOMBRES_EN_LA_SENAL = 3;
 
 /**
- * Junto al nombre, en la fila, la tarjeta del Mapa y la fila del Gantt: ◉ si
- * está marcado; si no, con el foco puesto, ◌ si está a la vista porque algo en
- * foco lo espera (ver `dependenciasDelFoco`), con un título que dice a qué de
- * lo marcado bloquea. Lo marcado que además bloquea a otro lleva solo ◉.
+ * Detrás del nombre, en la fila, la tarjeta del Mapa y la fila del Gantt: con
+ * el foco puesto, ◌ si está a la vista porque algo en foco lo espera (ver
+ * `dependenciasDelFoco`), con un título que dice a qué de lo marcado bloquea.
+ * Lo marcado lleva su número delante del nombre (ver `numeroDePrioridad`) y,
+ * aunque bloquee a otro, no lleva ◌.
  * @returns {Element|null}
  */
 export function senalDelFoco(id, estado) {
   const { derivados, filtrado } = estado;
   const { porId } = derivados.indice;
-  if (estaEnElFoco(estado, id)) return senalDeFoco(estado);
+  if (estaEnElFoco(estado, id)) return null;
   const esperan = filtrado.porDependencia.get(id);
   if (!esperan) return null;
   const nombres = esperan.slice(0, NOMBRES_EN_LA_SENAL).map((otro) => `«${nombreDe(porId.get(otro))}»`);

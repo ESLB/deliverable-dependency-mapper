@@ -7,8 +7,8 @@
     { "id": "marta", "nombre": "Marta" }
   ],
   "focos": [
-    { "id": "foco", "nombre": "Foco" },
-    { "id": "comite", "nombre": "Comité" }
+    { "id": "foco", "nombre": "Foco", "orden": ["web-estilos", "web-textos"] },
+    { "id": "comite", "nombre": "Comité", "orden": ["web-textos", "mudanza-red-cableado"] }
   ],
   "feriados": [
     { "desde": "2026-12-25", "hasta": "2026-12-25", "parte": "dia" },

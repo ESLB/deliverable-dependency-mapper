@@ -8,7 +8,7 @@ import { esRaizPrivada } from '/lib/privado.js';
 import { raicesConBarraEncima } from '/lib/separadores.js';
 import { formatoDias, textoSuma } from '/lib/sumas.js';
 import { h, pintarEn, s } from './dom.js';
-import { QUE_ES_PRIVADA, chipDeFecha, chipDeUrgencia, clasesDeCriticidad, duracionQueMostrar, inicialesDePersonas, nombreDe, pastillaDeCriticidad, senalDelFoco, sumaCorta, textoDelFoco } from './piezas.js';
+import { QUE_ES_PRIVADA, chipDeFecha, chipDeUrgencia, clasesDeCriticidad, duracionQueMostrar, estaResaltado, inicialesDePersonas, nombreDe, numeroDePrioridad, pastillaDeCriticidad, senalDelFoco, sumaCorta, textoDelFoco } from './piezas.js';
 
 // Medidas del dibujo, en píxeles a escala 1. Las de la tarjeta deben coincidir con `.nodo` en estilos.css.
 const ANCHO = 264;
@@ -253,9 +253,11 @@ export function crearMapa(seccion, { acciones }) {
           pendienteSinEstimar && 'sin-estimar',
           !estado.filtrado.coincidencias.has(id) && 'contexto',
           estado.seleccion === id && 'seleccionado',
+          // Con el foco puesto, lo marcado en el activo lleva el borde más grueso y del acento, y el nombre en negrita.
+          estaResaltado(estado, id) && 'enfocado',
           tag && 'con-tag',
         ],
-        // La tarjeta toma el color de su tag, como la fila en Gestión.
+        // La tarjeta toma el color de su tag, como la fila en Gestión; sin tag, el mismo gris tenue.
         style: { left: `${x}px`, top: `${y}px`, ...(tag && { '--tag': tag.color }) },
         dataset: { id },
         tabindex: '0',
@@ -283,6 +285,8 @@ export function crearMapa(seccion, { acciones }) {
       h(
         'div',
         { class: 'nodo-cabecera' },
+        // El número de prioridad, justo antes del nombre, como en Gestión.
+        numeroDePrioridad(estado, id),
         h('div', { class: 'nodo-nombre', title: nombre }, info.hecho && h('span', { class: 'visto' }, '✓ '), nombre),
         senalDelFoco(id, estado),
         chipDeFecha(e, estado.plazos.get(id), estado.ahora),

@@ -174,8 +174,9 @@ Con el **foco** puesto nada de esto se puede: solo se edita. Quítalo antes (ver
 
 - **Filtros**: Todos; Criticidad Alta; Por definir (hojas pendientes sin días y ramas pendientes con el desglose incompleto); Para empezar (hojas pendientes que no esperan a nada, en Gestión como una lista de más a menos urgentes).
 - **Buscar**: por nombre, sin distinguir mayúsculas ni tildes. Con varias palabras, tienen que estar todas. Esc la borra.
-- **Foco** (el botón «Foco · N», con lo marcado): para trabajar solo con unos pocos. Marca lo que quieras, de cualquier nivel, con ${MARCA_DE_FOCO.sin} en su fila, con Ctrl+. en ella o con «En foco» en su detalle. Al pulsar **Foco** (o Ctrl+Mayús+.) se ve solo lo marcado y lo que cuelga de ello, con sus ancestros atenuados, en las tres vistas; al pulsarlo otra vez, todo. Las marcas se guardan en el archivo. Las sumas, las fechas y el resumen no cambian: solo esconde.
-  - **Varios focos**: la flecha ▾ junto al botón abre su menú. Ahí se elige el foco **activo** (con cuántos tiene marcados cada uno), se quitan de una vez sus marcas y, en **Gestionar focos…**, se crean («Hoy», «Pedido de Ana»…), se renombran y se eliminan. Lo que se marca con ${MARCA_DE_FOCO.sin} o Ctrl+. va al activo, y el botón dice su nombre; en el detalle hay una casilla por foco. Un entregable puede estar en varios. Con el foco puesto, cambiar de activo cambia la vista; si el nuevo no tiene nada marcado, el foco se quita.
+- **Foco** (el botón «Foco · N», con lo marcado): para trabajar solo con unos pocos. Marca lo que quieras, de cualquier nivel, con ${MARCA_DE_FOCO.sin} en su fila, con Ctrl+. en ella o con «En foco» en su detalle. Lo marcado lleva delante del nombre su número de prioridad en el foco activo («#1»). Al pulsar **Foco** (o Ctrl+Mayús+.) se ve solo lo marcado y lo que cuelga de ello, con sus ancestros atenuados, en las tres vistas, y lo marcado se resalta: una franja azul a la izquierda y el nombre en negrita (en el Mapa, un borde más grueso). Al pulsarlo otra vez, todo. Las marcas se guardan en el archivo. Las sumas, las fechas y el resumen no cambian: solo esconde.
+  - **Prioridades** (en el menú ▾ del foco): lo marcado en el activo, en orden, con quién y para cuándo; debajo, lo que **necesita antes** (en el orden en que hay que hacerlo) y lo que **incluye**. Se reordena con ↑ y ↓ o Alt+↑/↓, y **Copiar en Markdown** lo deja listo para pegar. Lo recién marcado entra al final. Cada foco tiene su orden, que solo informa: no cambia fechas ni el árbol.
+  - **Varios focos**: la flecha ▾ junto al botón abre su menú. Ahí se elige el foco **activo** (con cuántos tiene marcados cada uno), se quitan de una vez sus marcas, se abren sus **Prioridades…** y, en **Gestionar focos…**, se crean («Hoy», «Pedido de Ana»…), se renombran y se eliminan. Lo que se marca con ${MARCA_DE_FOCO.sin} o Ctrl+. va al activo, y el botón dice su nombre; en el detalle hay una casilla por foco. Un entregable puede estar en varios. Con el foco puesto, cambiar de activo cambia la vista; si el nuevo no tiene nada marcado, el foco se quita.
   - También se ve, con ${MARCA_POR_DEPENDENCIA} junto al nombre, lo pendiente que hace falta antes de poder terminar lo que está en foco: sus dependencias y las de sus ancestros, en cadena. No se marca: deja de verse al hacerse o despriorizarse.
   - Con el foco puesto se cambia todo lo de cada entregable (nombre, estado, días, personas, fechas, marcas…), pero no se reorganiza: para crear, mover, cambiar de nivel o de padre, duplicar o eliminar, quítalo antes.
   - Si se desmarca lo último, o lo seleccionado queda fuera (al deshacer o al seguir un enlace), el foco se quita solo.
@@ -186,7 +187,7 @@ Con un filtro o una búsqueda, lo que coincide se ve con sus ancestros atenuados
 
 - **Plegar**: ▾ y ▸ en cada rama, o Ctrl+Espacio en su fila; el de la cabecera «Entregable», o Ctrl+Mayús+Espacio, pliega o expande todo.
 - **Personas** (en «Más ▾»): crearlas, renombrarlas y ver cuánto tiene cada una. Se asignan en el detalle y no pasan a lo que cuelga.
-- **Tags** (en «Más ▾»): un nombre y un color. Se elige en el detalle y tiñe la fila y la tarjeta del mapa. Solo dan color: no cuentan ni pasan a los hijos.
+- **Tags** (en «Más ▾»): un nombre y un color. Se elige en el detalle y tiñe la fila y la tarjeta del mapa; lo que no tiene tag va en gris tenue. Solo dan color: no cuentan ni pasan a los hijos.
 - **Calendario** (en «Más ▾»): los **feriados**, que no se trabajan para nadie, y los **días libres** de cada persona, por días sueltos, rangos o medias jornadas. «Llega / no llega» descuenta los feriados; los días libres solo frenan, en el Gantt, lo asignado a esa persona.
 - **Separador debajo** (en el detalle de una raíz, en el plegable): una barra entre esa raíz y la siguiente, para agrupar raíces. Solo se ve.
 - **Privada** (en el detalle de una raíz, en el plegable): con **Ocultar privadas** puesto, esa raíz y lo que cuelga de ella no se ven ni cuentan en nada, tampoco en lo que se copia o se exporta. Sirve para compartir la pantalla. El conmutador aparece cuando hay alguna.`,
@@ -196,7 +197,7 @@ Con un filtro o una búsqueda, lo que coincide se ve con sus ancestros atenuados
           ['tag', 'Fila con el color de su tag.'],
           ['descripcion', 'Tiene descripción: un clic la abre.'],
           ['privada', 'Raíz privada.'],
-          ['en-foco', 'Marcado en el foco activo.'],
+          ['en-foco', 'Marcado en el foco activo: su número en el orden de prioridad.'],
           ['por-dependencia', 'Con el foco puesto: algo en foco lo espera.'],
         ],
       },
@@ -223,6 +224,7 @@ Todo se guarda solo. **Terminar repaso** anota además los totales del día, que
       `- **Copiar resumen** deja en el portapapeles un texto para pegar en un chat o un correo: si llega a su fecha, cuánto trabajo falta y qué está sin definir.
   - El del resumen general cubre todas las raíces, menos las despriorizadas.
   - El del detalle, ese entregable con sus hijos directos.
+- **Copiar en Markdown**, en las prioridades del foco (menú ▾ del foco), copia lo marcado en el activo, en su orden, con lo que necesita antes y lo que incluye.
 - **Exportar** (en «Más ▾») descarga todo el árbol en Markdown, sin mirar los filtros: el resumen y cada entregable con sus datos y su descripción. Los separadores salen como una línea horizontal.
 
 Con **Ocultar privadas** puesto, ni lo copiado ni lo exportado trae nada privado.`,
@@ -258,6 +260,13 @@ Con **Ocultar privadas** puesto, ni lo copiado ni lo exportado trae nada privado
           ['Ctrl+Mayús+.', 'Poner o quitar el foco: ver solo lo marcado en el activo, o todo.'],
           ['Esc', 'Cerrar un diálogo o un menú («Más», el del foco). En la búsqueda, borrarla. En «Depende de» y «Padre», cerrar la lista; otro Esc sale sin cambiar nada.'],
           ['↑ / ↓', 'En un menú («Más», el del foco), pasar de una opción a otra.'],
+        ],
+      },
+      {
+        atajos: 'En las prioridades del foco',
+        filas: [
+          ['Alt+↑ / Alt+↓', 'Subir o bajar el enfocado en el orden de prioridad.'],
+          ['↑ / ↓', 'Pasar al de arriba o al de abajo.'],
         ],
       },
       {

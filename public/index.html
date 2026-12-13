@@ -24,10 +24,10 @@
     </div>
     <input type="search" id="buscar" class="buscar" placeholder="Buscar por nombre…" aria-label="Buscar por nombre" autocomplete="off" spellcheck="false">
     <!-- El foco: el botón ve solo lo marcado en el foco activo o todo; la flecha abre su menú
-         (elegir el activo, quitar sus marcas, gestionar los focos). Lo de dentro lo pone app.js. -->
+         (elegir el activo, quitar sus marcas, sus prioridades, gestionar los focos). Lo de dentro lo pone app.js. -->
     <div id="control-foco" class="control-foco" role="group" aria-label="Foco" hidden>
       <button type="button" id="alternar-foco" class="filtro-persona filtro-foco" aria-pressed="false" disabled>Foco</button>
-      <button type="button" id="abrir-focos" class="filtro-persona abrir-focos" popovertarget="menu-focos" aria-haspopup="menu" aria-controls="menu-focos" aria-expanded="false" aria-label="Elegir el foco" title="Elegir el foco activo, quitar sus marcas o gestionar los focos">▾</button>
+      <button type="button" id="abrir-focos" class="filtro-persona abrir-focos" popovertarget="menu-focos" aria-haspopup="menu" aria-controls="menu-focos" aria-expanded="false" aria-label="Elegir el foco" title="Elegir el foco activo, quitar sus marcas, ver sus prioridades o gestionar los focos">▾</button>
       <div id="menu-focos" class="menu menu-de-focos" popover role="menu" aria-label="Focos"></div>
     </div>
     <select id="filtro-persona" class="filtro-persona" aria-label="Filtrar por persona" title="Ver solo lo asignado a una persona" hidden></select>
@@ -85,6 +85,10 @@
 
   <dialog id="dialogo-focos" class="dialogo dialogo-personas" aria-label="Focos">
     <div id="focos-cuerpo"></div>
+  </dialog>
+
+  <dialog id="dialogo-prioridades" class="dialogo dialogo-prioridades" aria-labelledby="prioridades-titulo">
+    <div id="prioridades-cuerpo" class="prioridades-cuerpo"></div>
   </dialog>
 
   <dialog id="dialogo-tags" class="dialogo dialogo-tags" aria-label="Tags">

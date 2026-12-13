@@ -5,11 +5,12 @@ import { actualizar, agregarDependencia, ancestros, cambiarPadre, crear, crearDe
 import { agregarFeriado, calendarioDe, quitarFeriado } from '/lib/calendario.js';
 import { FILTROS, alcanceDelFoco, dependenciasDelFoco, filtrar, hayFiltro, marcados } from '/lib/filtros.js';
 import { momentoLocal } from '/lib/fechas.js';
-import { agregarFoco, desmarcar, eliminarFoco, marcar, quitarMarcas, renombrarFoco } from '/lib/focos.js';
+import { agregarFoco, conLista, desmarcar, eliminarFoco, marcar, moverEnElOrden, ordenDelFoco, quitarMarcas, renombrarFoco } from '/lib/focos.js';
 import { anotarCambio, cerrarGrupo, deshacer, historialVacio, primeroQueReaparece, rehacer } from '/lib/historial.js';
 import { exportarMarkdown } from '/lib/markdown.js';
 import { agregarDiaLibre, agregarPersona, asignar, desasignar, eliminarPersona, ordenarPersonas, quitarDiaLibre, renombrarPersona, solapesDePersonas } from '/lib/personas.js';
 import { plazosDe } from '/lib/plazo.js';
+import { prioridadesDelFoco, prioridadesEnMarkdown } from '/lib/prioridades.js';
 import { documentoSinPrivados, esRaizPrivada, idsPrivados } from '/lib/privado.js';
 import { anotarDias, anotarRepaso, darPorRevisado, hojasPorRepasar } from '/lib/repaso.js';
 import { CRITICIDAD_RAIZ_NUEVA } from '/lib/reglas.js';
@@ -29,6 +30,7 @@ import { pintarTags, reiniciarDialogoDeTags } from './vista-tags.js';
 import { pintarAyuda } from './vista-ayuda.js';
 import { pintarCalendario, reiniciarDialogoDeCalendario } from './vista-calendario.js';
 import { limpiarErrorDeFocos, pintarFocos } from './vista-focos.js';
+import { pintarPrioridades } from './vista-prioridades.js';
 
 const CLAVE_UI = 'entregables.ui.v1';
 const VISTAS = ['gestion', 'mapa', 'gantt'];
@@ -54,6 +56,8 @@ const estado = {
   nombresDePersonas: new Map(),
   /** id → tag ({id, nombre, color}) de los tags del documento. */
   tags: new Map(),
+  /** id → su número en el orden de prioridad del foco activo, de lo marcado en él a la vista (ver `ordenDelFoco`). */
+  numerosDelFoco: new Map(),
   filtrado: null,
   seleccion: null,
   /** Id del entregable cuya nota está abierta en su diálogo, o null. */
@@ -380,12 +384,13 @@ function mutarDoc(cambio, { silencioso = false, agrupar = null } = {}) {
   return !rechazo;
 }
 
-/** Como `mutarDoc`, para los cambios que solo tocan la lista de entregables. */
+/**
+ * Como `mutarDoc`, para los cambios que solo tocan la lista de entregables. El
+ * orden de prioridad de los focos se pone al día con la lista nueva (ver
+ * `conLista`): lo eliminado sale de él.
+ */
 function mutar(cambio, opciones) {
-  return mutarDoc((doc) => {
-    const nueva = cambio(doc.entregables);
-    return nueva === doc.entregables ? doc : { ...doc, entregables: nueva };
-  }, opciones);
+  return mutarDoc((doc) => conLista(doc, cambio(doc.entregables)), opciones);
 }
 
 /** Despliega las ramas de las que cuelga el entregable en Gestión y, con `enElMapa`, también en el Mapa. */
@@ -531,7 +536,7 @@ function soltarRecienCreado({ enfocar = false } = {}) {
     historial = cerrarGrupo(recien.historialAntes);
     recalcular();
     marcarSucio();
-  } else if (intentar((doc) => ({ ...doc, entregables: eliminar(doc.entregables, recien.id) })) !== null) {
+  } else if (intentar((doc) => conLista(doc, eliminar(doc.entregables, recien.id))) !== null) {
     return;
   }
   const quedan = (id) => id !== null && estado.derivados.porId.has(id);
@@ -891,6 +896,35 @@ const acciones = {
   },
 
   cerrarFocos: () => $('dialogo-focos').close(),
+
+  /** Abre las prioridades del foco activo: lo marcado en él, en orden, con lo que necesita antes y lo que incluye. */
+  abrirPrioridades() {
+    $('dialogo-prioridades').showModal();
+    programarPintado();
+  },
+
+  cerrarPrioridades: () => $('dialogo-prioridades').close(),
+
+  /**
+   * Sube (`delta` -1) o baja (+1) un entregable en el orden de prioridad del
+   * foco activo. Solo informa (no toca el árbol ni las fechas), así que se
+   * puede con el foco puesto; se deshace como cualquier cambio. Lo privado
+   * oculto se pasa de largo. El foco del teclado sigue en él.
+   */
+  moverPrioridad(id, delta) {
+    if (!estado.doc) return;
+    const foco = focoActivo(estado).id;
+    mutarDoc((doc) => moverEnElOrden(doc, foco, id, delta, estado.ocultos), { silencioso: true });
+    programarPintado({ foco: `prioridad:${id}` });
+  },
+
+  /** Copia al portapapeles, en Markdown, lo mismo que enseña el diálogo de prioridades. */
+  async copiarPrioridades() {
+    if (!estado.doc) return;
+    const foco = focoActivo(estado);
+    const copiado = await copiarTexto(prioridadesEnMarkdown(foco.nombre, prioridadesDelFoco(estado.derivados, foco, { nombresDePersonas: estado.nombresDePersonas, ahora: momentoLocal(new Date()) })));
+    avisar(copiado ? 'Prioridades copiadas en Markdown: pégalas donde quieras compartirlas.' : 'No se pudieron copiar las prioridades al portapapeles.');
+  },
 
   /** Marca o desmarca una raíz como privada. */
   marcarPrivada(id, privada) {
@@ -1289,6 +1323,8 @@ function pintarTodo() {
   const { ui } = estado;
   estado.ahora = momentoLocal(new Date());
   estado.plazos = estado.doc ? plazosDe(estado.derivados, estado.ahora, calendarioDe(estado.doc)) : new Map();
+  // Los números de prioridad son del foco activo, que puede cambiar sin cambiar los datos: se sacan en cada pintado.
+  estado.numerosDelFoco = estado.doc ? new Map(ordenDelFoco(focoActivo(estado), estado.derivados.indice).map((id, i) => [id, i + 1])) : new Map();
   // Un repintado que cambia de sitio una fila le quita el foco a su control; se lo devolvemos al final.
   const conFoco = document.activeElement?.dataset?.foco;
 
@@ -1349,6 +1385,7 @@ function pintarTodo() {
   if ($('dialogo-tags').open) pintarTags($('tags-cuerpo'), contexto);
   if ($('dialogo-calendario').open) pintarCalendario($('calendario-cuerpo'), contexto);
   if ($('dialogo-focos').open) pintarFocos($('focos-cuerpo'), contexto);
+  if ($('dialogo-prioridades').open) pintarPrioridades($('prioridades-cuerpo'), contexto);
   if ($('dialogo-nota').open) pintarNota($('nota-cuerpo'), contexto);
   if ($('dialogo-repaso').open) pintarRepaso($('repaso-cuerpo'), contexto);
   if ($('dialogo-ayuda').open) pintarAyuda($('ayuda-cuerpo'), contexto);
@@ -1397,8 +1434,8 @@ function pintarFoco() {
 
 /**
  * El menú del foco: los focos, con el activo señalado y cuántos tiene marcados
- * cada uno a la vista (elegir uno lo hace activo), quitar las marcas del activo
- * y el diálogo para crear, renombrar y eliminar focos. Las opciones llevan
+ * cada uno a la vista (elegir uno lo hace activo), quitar las marcas del activo,
+ * las prioridades del activo y el diálogo para crear, renombrar y eliminar focos. Las opciones llevan
  * `data-id`: si se repinta con el menú abierto, la que tiene el foco lo conserva.
  */
 function pintarMenuDeFocos(activo, cuantos) {
@@ -1437,6 +1474,17 @@ function pintarMenuDeFocos(activo, cuantos) {
       },
       h('span', 'Quitar las marcas de '),
       h('span', { class: 'foco-nombre' }, `«${activo.nombre}»`),
+    ),
+    h(
+      'button',
+      {
+        type: 'button',
+        role: 'menuitem',
+        title: `Lo marcado en «${activo.nombre}», en orden de prioridad, con lo que necesita antes y lo que incluye; reordenarlo y copiarlo en Markdown`,
+        dataset: { id: 'prioridades' },
+        onclick: () => acciones.abrirPrioridades(),
+      },
+      'Prioridades…',
     ),
     h(
       'button',
