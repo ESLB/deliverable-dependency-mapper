@@ -12,7 +12,7 @@ import { raicesConBarraEncima } from '/lib/separadores.js';
 import { formatoDias, textoSuma } from '/lib/sumas.js';
 import { ordenarTags } from '/lib/tags.js';
 import { h, pintarEn } from './dom.js';
-import { QUE_ES_PRIVADA, QUE_ES_SEPARADOR, caminoQueMostrar, chipsDePersonas, clasesDeCriticidad, diasEscritos, duracionQueMostrar, fechaQueMostrar, lineaDeFecha, nombreDe, notaConFormato, origenDeCriticidad, resumenDeNota, rutaDe, textoDeCadena, textoDeRevision, textoDeSolape, textoDeTodo, textoDelFoco, tituloDeCriticidad } from './piezas.js';
+import { QUE_ES_PRIVADA, QUE_ES_SEPARADOR, atajoDePlegado, caminoQueMostrar, chipsDePersonas, clasesDeCriticidad, diasEscritos, duracionQueMostrar, fechaQueMostrar, lineaDeFecha, nombreDe, notaConFormato, origenDeCriticidad, plegadoDeTodo, resumenDeNota, rutaDe, textoDeCadena, textoDeRevision, textoDeSolape, textoDeTodo, textoDelFoco, tituloDeCriticidad } from './piezas.js';
 
 const DE_MAYOR_A_MENOR = [...NIVELES].reverse();
 
@@ -278,6 +278,26 @@ function pasarDeFila(evento) {
   return true;
 }
 
+/**
+ * Ctrl+Espacio pliega o despliega la rama de la fila, como su triángulo, y
+ * Ctrl+Mayús+Espacio pliega o despliega todo, como el botón de la cabecera:
+ * para ir abriendo y cerrando mientras se recorren los nombres con ↑ y ↓. Valen
+ * desde cualquier control de la fila y el foco se queda donde estaba (si al
+ * plegar todo su fila desaparece, pasa al nombre de su raíz). La tecla nunca
+ * llega al control: no escribe un espacio, no abre un desplegable ni pulsa un
+ * botón. Con un filtro o una búsqueda no hacen nada, como el triángulo y el botón.
+ * @returns {boolean} si la tecla era una de las dos
+ */
+function plegarConTeclado(id, evento, acciones, { plegable, filtroActivo }) {
+  const atajo = atajoDePlegado(evento);
+  if (!atajo) return false;
+  evento.preventDefault();
+  if (filtroActivo) return true;
+  if (atajo === 'todo') acciones.alternarTodo({ desde: id, focoDeNombre: (raiz) => `fila:${raiz}:nombre` });
+  else if (plegable) acciones.alternar('colapsadosGestion', id);
+  return true;
+}
+
 /** `pulsado`: solo para los botones que ponen y quitan algo; dice si ahora está puesto. */
 function botonDeFila(texto, titulo, alPulsar, deshabilitado = false, pulsado = undefined) {
   return h(
@@ -351,6 +371,7 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
       onclick: () => acciones.seleccionar(id),
       onfocusin: () => acciones.seleccionar(id),
       onkeydown: (evento) => {
+        if (plegarConTeclado(id, evento, acciones, { plegable: !info.esHoja, filtroActivo })) return;
         if (pasarDeFila(evento)) return;
         // En la lista el sitio lo pone la regla, no el árbol: no hay hermanos entre los que moverse.
         if (!enLista) atajoDeFila(id, evento, acciones);
@@ -419,13 +440,11 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
 /**
  * Pliega o expande todas las ramas de una vez, alineado con las flechas de las
  * filas. Si hay algo expandido a la vista, pliega todo y quedan solo las raíces;
- * si no, expande todo. Como las flechas, no actúa con un filtro o una búsqueda.
+ * si no, expande todo (ver `plegadoDeTodo`). Como las flechas, no actúa con un
+ * filtro o una búsqueda. Lo mismo hace Ctrl+Mayús+Espacio en una fila.
  */
 function alternadorDeTodo({ estado, acciones }, filtroActivo) {
-  const { indice } = estado.derivados;
-  const ramas = [...indice.porId.keys()].filter((id) => indice.hijos.get(id).length > 0);
-  // Lo de dentro de una rama plegada no se ve: basta con mirar las raíces que se ven (con foco, solo las elegidas).
-  const hayExpandido = indice.hijos.get(null).filter((raiz) => estado.filtrado.visibles.has(raiz)).some((raiz) => indice.hijos.get(raiz).length > 0 && !estado.ui.colapsadosGestion.has(raiz));
+  const { ramas, hayExpandido } = plegadoDeTodo(estado);
   const titulo = hayExpandido ? 'Contraer todo: dejar solo las raíces' : 'Expandir todo';
   return h(
     'button',
@@ -435,7 +454,7 @@ function alternadorDeTodo({ estado, acciones }, filtroActivo) {
       title: titulo,
       'aria-label': titulo,
       disabled: filtroActivo || ramas.length === 0,
-      onclick: () => acciones.colapsarEnGestion(hayExpandido ? ramas : []),
+      onclick: () => acciones.alternarTodo(),
     },
     hayExpandido ? '▾' : '▸',
   );
@@ -918,6 +937,11 @@ export function pintarDetalle(detalle, contexto) {
           'button',
           { type: 'button', class: 'enlace copiar-resumen', title: 'Copia un resumen en texto de este entregable y de sus hijos directos, para compartirlo por chat o por correo', onclick: () => acciones.copiarResumen(id) },
           'Copiar resumen',
+        ),
+        h(
+          'button',
+          { type: 'button', class: 'enlace duplicar', title: 'Crea una copia justo debajo, con todo lo que cuelga de él, para usarlo como plantilla. Nace sin nada hecho ni despriorizado.', onclick: () => acciones.duplicar(id) },
+          'Duplicar',
         ),
         fueraDeGestion && h('button', { type: 'button', class: 'enlace ver-en-gestion', title: 'Ir a este entregable en la tabla de Gestión', onclick: () => acciones.irAGestion(id) }, 'Ver en Gestión'),
       ),

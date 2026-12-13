@@ -49,7 +49,8 @@ lugar de `datos/entregables.json` y arrancarlo de nuevo.
   hermanos, cambiar de padre, eliminar, despriorizar (el botón ⊘ de la fila), y
   el detalle del entregable seleccionado. Los botones de una fila (+ hijo, ↑, ↓,
   ⊘, ✕) solo se ven en la que está bajo el cursor, la seleccionada o la que
-  tiene el foco; el botón de la cabecera «Entregable» pliega o expande todo.
+  tiene el foco; el botón de la cabecera «Entregable» pliega o expande todo
+  (también Ctrl+Mayús+Espacio, y Ctrl+Espacio pliega una rama).
   El detalle muestra arriba lo que más se consulta (el estado, con las casillas
   **Hecho** y **Despriorizado**, personas, tag, descripción, dependencias y
   padre) y, en un plegable cerrado de entrada, «Criticidad, urgencia, días y
@@ -99,6 +100,18 @@ Alt+↑/↓) y meter un nivel (Alt+→) cuentan solo con los hermanos que se ven
 con un filtro, una búsqueda o «Solo pendientes», el hermano de arriba es el de
 arriba a la vista.
 
+**Duplicar.** «Duplicar», en la cabecera del detalle (en las tres vistas),
+crea una copia justo debajo, al mismo nivel, con todo lo que cuelga de él.
+Sirve de plantilla: se define uno bien y se duplica para cada caso. Se copia lo
+que define el trabajo (personas, días, fechas, tag, descripción…) y se reinicia
+el avance: nada de la copia nace hecho, despriorizado, revisado ni con
+estimación inicial. Así la plantilla puede quedarse despriorizada, sin contar
+ni salir en el Gantt. Solo el de arriba lleva « (copia)», y su nombre queda
+seleccionado para cambiarlo. Las dependencias de algo de dentro pasan a su
+copia; las de fuera se conservan. El original no cambia: una raíz con separador
+conserva su barra y la copia nace con la suya. No pregunta: el aviso ofrece
+«Deshacer».
+
 **Deshacer.** Ctrl+Z deshace el último cambio de los datos y Ctrl+Mayús+Z o
 Ctrl+Y lo rehacen; al eliminar, el aviso ofrece «Deshacer». Lo escrito en un
 campo de una vez es un solo paso. Se recuerdan los últimos 100 pasos, solo en
@@ -117,6 +130,8 @@ diálogo abierto no actúa.
 | Alt+↑ / Alt+↓ | fila (no en desplegables ni en los días) | Mover entre los hermanos a la vista |
 | Alt+→ | fila | Meter un nivel: pasa a ser el último hijo de su hermano anterior a la vista |
 | Alt+← | fila | Sacar un nivel: pasa a ser hermano de su padre, justo detrás de él |
+| Ctrl+Espacio | cualquier control de una fila | Plegar o desplegar su rama, como su triángulo; el foco se queda donde está |
+| Ctrl+Mayús+Espacio | cualquier control de una fila | Plegar todo o desplegar todo, como el botón de la cabecera; si su fila desaparece, el foco pasa al nombre de su raíz |
 | Ctrl+Z | fuera de un campo de texto | Deshacer |
 | Ctrl+Mayús+Z o Ctrl+Y | fuera de un campo de texto | Rehacer |
 | Esc | búsqueda | Borrarla |
@@ -128,9 +143,14 @@ diálogo abierto no actúa.
 | ↑ / ↓ | nombre de una fila del Gantt | Pasar a la fila de arriba o de abajo (el globo dice cuándo va) |
 | Intro o Espacio | nombre de una fila del Gantt | Seleccionarla y ver su detalle |
 | ← / → | nombre de una rama del Gantt | Plegarla o desplegarla |
+| Ctrl+Espacio / Ctrl+Mayús+Espacio | nombre de una fila del Gantt «Por entregable» | Plegar o desplegar su rama / todo |
+
+Con un filtro o una búsqueda, Ctrl+Espacio y Ctrl+Mayús+Espacio no hacen nada,
+como el triángulo y el botón: la tabla se muestra desplegada.
 
 En Mac vale Cmd por Ctrl, salvo en Ctrl+Y (Cmd+Y es el historial del
-navegador: para rehacer, Cmd+Mayús+Z), y Opción es Alt. Por eso, en el nombre
+navegador: para rehacer, Cmd+Mayús+Z) y en Ctrl+Espacio (Cmd+Espacio es del
+sistema: para plegar, Ctrl+Espacio), y Opción es Alt. Por eso, en el nombre
 de una fila, Opción con las flechas mueve la fila: Opción+←/→ ya no salta de
 palabra en palabra.
 
@@ -403,6 +423,7 @@ editar y el archivo no se toca.
 | Cuándo algo llega a su fecha, llega justo o no llega | `lib/plazo.js`, función `plazosDe` |
 | Qué entra en un repaso, qué se anota y cómo se reparte el cambio entre avance, reestimación y alcance | `lib/repaso.js` |
 | Qué dependencias son válidas; validación del archivo | `lib/arbol.js` |
+| Qué se copia y qué se reinicia al duplicar | `lib/arbol.js`, función `duplicar` |
 | Qué es privado y cómo queda el documento al ocultarlo | `lib/privado.js` |
 | Dónde va la barra entre grupos de raíces, también con raíces ocultas | `lib/separadores.js`, función `raicesConBarraEncima` |
 | Qué se puede deshacer, cuántos pasos se recuerdan y qué cambios seguidos son un solo paso | `lib/historial.js` |

@@ -19,7 +19,7 @@ import { ordenarPersonas } from '/lib/personas.js';
 import { raicesConBarraEncima } from '/lib/separadores.js';
 import { formatoDias } from '/lib/sumas.js';
 import { h, pintarEn, s } from './dom.js';
-import { nombreDe, rutaDe, textoDelFoco } from './piezas.js';
+import { atajoDePlegado, nombreDe, rutaDe, textoDelFoco } from './piezas.js';
 
 export const MODOS_DEL_GANTT = ['entregable', 'persona'];
 export const ESCALAS_DEL_GANTT = Object.keys(ESCALAS);
@@ -386,6 +386,8 @@ export function crearGantt(seccion, { acciones }) {
         role: 'button',
         'aria-label': nombreDe(e),
         style: { '--nivel': String(fila.nivel ?? 0) },
+        // Para devolverle el foco tras un repintado, o dárselo al nombre de una raíz al plegar todo.
+        dataset: { foco: `gantt:${fila.clave}` },
         onkeydown: (evento) => teclaEnNombre(evento, fila),
       },
       alternador,
@@ -396,10 +398,20 @@ export function crearGantt(seccion, { acciones }) {
   /**
    * Intro o Espacio selecciona; ↑ y ↓ pasan a la fila de arriba o de abajo; ←
    * y → pliegan y despliegan la rama (el triángulo no está en el orden de Tab,
-   * para que Tab vaya de nombre en nombre).
+   * para que Tab vaya de nombre en nombre). En «Por entregable», como en
+   * Gestión, Ctrl+Espacio pliega o despliega la rama y Ctrl+Mayús+Espacio, todo.
    */
   function teclaEnNombre(evento, fila) {
-    if (evento.target !== evento.currentTarget || evento.altKey || evento.ctrlKey || evento.metaKey) return;
+    if (evento.target !== evento.currentTarget) return;
+    const atajo = fila.persona === undefined ? atajoDePlegado(evento) : null;
+    if (atajo) {
+      evento.preventDefault();
+      if (hayFiltro(ultimo.contexto.estado.ui)) return;
+      if (atajo === 'todo') acciones.alternarTodo({ desde: fila.id, focoDeNombre: (raiz) => `gantt:${raiz}` });
+      else if (fila.plegable) acciones.alternar('colapsadosGestion', fila.id);
+      return;
+    }
+    if (evento.altKey || evento.ctrlKey || evento.metaKey) return;
     if (evento.key === 'Enter' || evento.key === ' ') {
       evento.preventDefault();
       acciones.seleccionar(fila.id);

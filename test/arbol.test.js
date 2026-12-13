@@ -12,6 +12,7 @@ import {
   crearDetrasDe,
   descendientes,
   documentoVacio,
+  duplicar,
   eliminar,
   indexar,
   meterUnNivel,
@@ -409,4 +410,89 @@ test('normalizar y validar: feriados y días libres', () => {
   assert.match(con({ personas: [{ id: 'ana', nombre: 'Ana', libres: [{ desde: 'x', hasta: '2026-12-25', parte: 'dia' }] }] })[0], /Persona «ana», día libre n\.º 1: «desde» debe ser un día/);
   assert.match(con({ personas: [{ id: 'ana', nombre: 'Ana', libres: {} }] })[0], /Persona «ana»: «libres» debe ser una lista/);
   assert.deepEqual(validar({ version: 1, revision: 0, entregables: [] }), [], 'un documento de antes, sin feriados, sigue siendo válido');
+});
+
+// Ids previsibles para las pruebas de `duplicar`: c1, c2… en el orden en que se piden.
+const idsEnOrden = () => {
+  let n = 0;
+  return () => `c${++n}`;
+};
+
+test('duplicar: copia el subárbol como hermano, justo detrás, en el mismo orden y con ids nuevos', () => {
+  const { lista, ids: copias } = duplicar(base(), 'a', idsEnOrden());
+  assert.deepEqual([...copias], [['a', 'c1'], ['a1', 'c2'], ['a1x', 'c3'], ['a2', 'c4']]);
+  assert.deepEqual(ids(lista), ['a', 'a1', 'a1x', 'a2', 'c1', 'c2', 'c3', 'c4', 'b']);
+  const indice = indexar(lista);
+  assert.deepEqual(indice.hijos.get(null), ['a', 'c1', 'b']);
+  assert.deepEqual(indice.hijos.get('c1'), ['c2', 'c4']);
+  assert.deepEqual(indice.hijos.get('c2'), ['c3']);
+  assert.equal(indice.porId.get('c1').nombre, 'A (copia)', 'el de arriba lleva « (copia)»');
+  assert.equal(indice.porId.get('c3').nombre, 'A1X', 'los de abajo, el mismo nombre');
+  assert.deepEqual(validar(doc(lista)), []);
+  assert.equal(base().length, 5, 'no toca la lista original');
+
+  const hoja = duplicar(base(), 'a1x', idsEnOrden()).lista;
+  assert.deepEqual(ids(hoja), ['a', 'a1', 'a1x', 'c1', 'a2', 'b'], 'una hoja: su hermano siguiente');
+  assert.equal(indexar(hoja).porId.get('c1').padre, 'a1');
+  assert.throws(() => duplicar(base(), 'zzz', idsEnOrden()), /No existe/);
+  assert.throws(() => duplicar(base(), 'b', () => 'a'), /repetido/, 'un id que ya existe no vale');
+});
+
+test('duplicar: copia lo que define el trabajo y reinicia lo que describe el avance', () => {
+  const lista = base().map((e) => (e.id === 'a1'
+    ? completar({ ...e, criticidad: 'alta', urgencia: 'media', dias: 4, estimacionInicial: 6, revisadoEl: '2026-12-10T16:40', paralelizable: true, desgloseIncompleto: true, nota: '- paso', asignados: ['ana'], tag: 'diseno', tamano: 'grande', inicio: '2027-01-04', fechaTentativa: '2027-02-01T18:00', hecho: true, despriorizado: true })
+    : e.id === 'a1x' ? completar({ ...e, dias: 2, estimacionInicial: 3, revisadoEl: '2026-12-10T16:40', hecho: true }) : e));
+  const { lista: nueva, ids: copias } = duplicar(lista, 'a1', idsEnOrden());
+  const indice = indexar(nueva);
+  const copia = indice.porId.get(copias.get('a1'));
+  assert.deepEqual(
+    { ...copia, id: 'a1', nombre: 'A1' },
+    { ...indice.porId.get('a1'), hecho: false, despriorizado: false, estimacionInicial: null, revisadoEl: null },
+    'todo igual menos el avance',
+  );
+  const hija = indice.porId.get(copias.get('a1x'));
+  assert.equal(hija.dias, 2);
+  assert.deepEqual([hija.hecho, hija.estimacionInicial, hija.revisadoEl], [false, null, null], 'también abajo');
+  assert.equal(indice.porId.get('a1').hecho, true, 'el original sigue como estaba');
+  assert.notEqual(copia.asignados, indice.porId.get('a1').asignados, 'las listas no se comparten');
+  const personas = [{ id: 'ana', nombre: 'Ana' }];
+  const tags = [{ id: 'diseno', nombre: 'Diseño', color: '#8b5cf6' }];
+  assert.deepEqual(validar({ ...doc(nueva), personas, tags }), []);
+});
+
+test('duplicar: las dependencias de dentro pasan a la copia; las de fuera se conservan', () => {
+  // a2 espera a a1x (dentro de a) y a b (fuera); b espera a a1 (lo de fuera que esperaba al original).
+  let lista = agregarDependencia(base(), 'a2', 'a1x');
+  lista = agregarDependencia(lista, 'a2', 'b');
+  lista = agregarDependencia(lista, 'b', 'a1');
+  // Lo de dentro que espera a algo de fuera que a su vez espera al original no hace un ciclo.
+  const { lista: nueva, ids: copias } = duplicar(lista, 'a', idsEnOrden());
+  const indice = indexar(nueva);
+  assert.deepEqual(indice.porId.get(copias.get('a2')).dependeDe, [copias.get('a1x'), 'b']);
+  assert.deepEqual(indice.porId.get('a2').dependeDe, ['a1x', 'b'], 'el original no cambia');
+  assert.deepEqual(indice.porId.get('b').dependeDe, ['a1'], 'lo de fuera sigue esperando al original');
+  assert.deepEqual(validar(doc(nueva)), []);
+});
+
+test('duplicar: la copia de una raíz conserva privada y separador, y el original no cambia', () => {
+  const lista = base().map((e) => (e.id === 'a' ? { ...e, privado: true, separador: true } : e));
+  const { lista: nueva, ids: copias } = duplicar(lista, 'a', idsEnOrden());
+  const indice = indexar(nueva);
+  const copia = indice.porId.get(copias.get('a'));
+  assert.equal(copia.privado, true);
+  assert.equal(copia.separador, true, 'la copia lo copia todo, también la barra');
+  assert.deepEqual(indice.porId.get('a'), lista.find((e) => e.id === 'a'), 'el original queda como estaba, con su barra');
+  assert.equal(indice.porId.get('a').privado, true);
+  assert.deepEqual(validar(doc(nueva)), []);
+  const sinBarra = duplicar(base(), 'a', idsEnOrden()).lista;
+  assert.equal(sinBarra.some((e) => e.separador), false, 'sin separador, no aparece ninguno');
+});
+
+test('duplicar: un nombre vacío da «(copia)»; con nuevoId, ids que no chocan', () => {
+  const lista = base().map((e) => (e.id === 'b' ? { ...e, nombre: '' } : e));
+  const { lista: nueva, ids: copias } = duplicar(lista, 'b', idsEnOrden());
+  assert.equal(indexar(nueva).porId.get(copias.get('b')).nombre, '(copia)');
+  const conAzar = duplicar(base(), 'a', nuevoId);
+  assert.equal(new Set(ids(conAzar.lista)).size, 9);
+  assert.deepEqual(validar(doc(conAzar.lista)), []);
 });

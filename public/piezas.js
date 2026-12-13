@@ -21,6 +21,31 @@ export function textoDelFoco({ ui, derivados }) {
   return enfocados.length === 1 ? `«${nombreDe(derivados.indice.porId.get(enfocados[0]))}»` : `las ${enfocados.length} raíces elegidas`;
 }
 
+/**
+ * Plegar todo o desplegar todo en Gestión y en el Gantt, que comparten el
+ * plegado. `ramas`: todas las que se pueden plegar. `hayExpandido`: si hay algo
+ * desplegado a la vista, y entonces toca plegar; si no, desplegar. Lo de dentro
+ * de una rama plegada no se ve: basta con mirar las raíces que se ven (con
+ * foco, solo las elegidas).
+ */
+export function plegadoDeTodo({ derivados, filtrado, ui }) {
+  const { indice } = derivados;
+  const ramas = [...indice.porId.keys()].filter((id) => indice.hijos.get(id).length > 0);
+  const hayExpandido = indice.hijos.get(null).some((raiz) => filtrado.visibles.has(raiz) && indice.hijos.get(raiz).length > 0 && !ui.colapsadosGestion.has(raiz));
+  return { ramas, hayExpandido };
+}
+
+/**
+ * Ctrl+Espacio pliega o despliega una rama y Ctrl+Mayús+Espacio, todas (en
+ * Gestión y en el Gantt «Por entregable»). Como en los demás atajos, en Mac vale
+ * también Cmd, aunque Cmd+Espacio suele quedárselo el sistema.
+ * @returns {'rama'|'todo'|null} null si la tecla no es ninguno de los dos
+ */
+export function atajoDePlegado(evento) {
+  if (evento.key !== ' ' || evento.altKey || evento.isComposing || !(evento.ctrlKey || evento.metaKey)) return null;
+  return evento.shiftKey ? 'todo' : 'rama';
+}
+
 export const QUE_ES_PRIVADA = 'Con «Ocultar privadas» puesto, esta raíz y todo lo que cuelga de ella no se ven ni cuentan en nada.';
 
 export const QUE_ES_SEPARADOR = 'Una barra entre esta raíz y la siguiente, para agrupar raíces a la vista. No cuenta en nada.';

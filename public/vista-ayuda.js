@@ -109,6 +109,7 @@ Cuenta igual que la **duración**: en cada nivel, lo paralelizable arranca a la 
 - **Meter un nivel** (Alt+→): pasa a colgar del hermano de arriba. **Sacar un nivel** (Alt+←): pasa a estar al lado de su padre, justo detrás.
 - Al mover y al meter un nivel solo cuentan los hermanos que se ven: con un filtro, una búsqueda o «Solo pendientes», el hermano de arriba es el de arriba a la vista.
 - **Cambiar de padre**: campo «Padre» del detalle. Se lleva todo lo que cuelga de él.
+- **Duplicar** (en la cabecera del detalle): una copia justo debajo, con todo lo que cuelga de él y sus datos (personas, días, dependencias…). Sirve de **plantilla**: define uno bien y duplícalo para cada caso. La copia nace sin nada hecho ni despriorizado, así que la plantilla puede quedarse despriorizada, sin contar.
 - **Eliminar** (✕): una hoja se va sin preguntar; con algo colgando se pide confirmación.
 - **Deshacer**: Ctrl+Z, o «Deshacer» en el aviso de abajo. **Rehacer**: Ctrl+Mayús+Z o Ctrl+Y. Vale para los últimos ${TOPE_DE_PASOS} cambios de los datos, hasta recargar la página.
 
@@ -177,7 +178,7 @@ Los botones de una fila (+ hijo, ↑, ↓, ⊘ y ✕) aparecen al pasar el rató
 
 Con un filtro o una búsqueda, lo que coincide se ve con sus ancestros atenuados, y no se puede plegar.
 
-- **Plegar**: ▾ y ▸ en cada rama; el de la cabecera «Entregable» pliega o expande todo.
+- **Plegar**: ▾ y ▸ en cada rama, o Ctrl+Espacio en su fila; el de la cabecera «Entregable», o Ctrl+Mayús+Espacio, pliega o expande todo.
 - **Personas** (en «Más ▾»): crearlas, renombrarlas y ver cuánto tiene cada una. Se asignan en el detalle y no pasan a lo que cuelga.
 - **Tags** (en «Más ▾»): un nombre y un color. Se elige en el detalle y tiñe la fila y la tarjeta del mapa. Solo dan color: no cuentan ni pasan a los hijos.
 - **Calendario** (en «Más ▾»): los **feriados**, que no se trabajan para nadie, y los **días libres** de cada persona, por días sueltos, rangos o medias jornadas. «Llega / no llega» descuenta los feriados; los días libres solo frenan, en el Gantt, lo asignado a esa persona.
@@ -223,7 +224,7 @@ Con **Ocultar privadas** puesto, ni lo copiado ni lo exportado trae nada privado
     id: 'atajos',
     titulo: 'Atajos de teclado',
     bloques: [
-      'En Mac, Cmd en lugar de Ctrl (para rehacer, Cmd+Mayús+Z: Cmd+Y es del navegador) y Opción en lugar de Alt. En el nombre de una fila, Opción con las flechas mueve la fila, así que Opción+←/→ ya no salta de palabra en palabra.',
+      'En Mac, Cmd en lugar de Ctrl (para rehacer, Cmd+Mayús+Z: Cmd+Y es del navegador; para plegar, Ctrl+Espacio: Cmd+Espacio es del sistema) y Opción en lugar de Alt. En el nombre de una fila, Opción con las flechas mueve la fila, así que Opción+←/→ ya no salta de palabra en palabra.',
       {
         atajos: 'En la tabla de Gestión',
         filas: [
@@ -235,6 +236,8 @@ Con **Ocultar privadas** puesto, ni lo copiado ni lo exportado trae nada privado
           ['Alt+↑ / Alt+↓', 'Mover entre hermanos (fuera de los desplegables y de los días).'],
           ['Alt+→', 'Meter un nivel: pasa a colgar del hermano de arriba que se ve.'],
           ['Alt+←', 'Sacar un nivel: pasa a estar al lado de su padre.'],
+          ['Ctrl+Espacio', 'En cualquier campo de una fila: plegar o desplegar su rama. El foco se queda donde está.'],
+          ['Ctrl+Mayús+Espacio', 'Plegar todo o desplegar todo.'],
         ],
       },
       {
@@ -272,6 +275,7 @@ Con **Ocultar privadas** puesto, ni lo copiado ni lo exportado trae nada privado
           ['↑ / ↓', 'En el nombre de una fila: pasar a la de arriba o la de abajo. El globo dice cuándo va.'],
           ['Intro o Espacio', 'En el nombre de una fila: seleccionarla y ver su detalle.'],
           ['← / →', 'En el nombre de una rama: plegarla o desplegarla.'],
+          ['Ctrl+Espacio / Ctrl+Mayús+Espacio', 'En un nombre, «Por entregable»: plegar o desplegar la rama / todo.'],
         ],
       },
     ],

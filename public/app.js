@@ -1,7 +1,7 @@
 // Estado de la página, carga y guardado, y la barra superior. Las vistas
 // reciben el estado y un conjunto de acciones; ninguna toca los datos por su cuenta.
 
-import { actualizar, agregarDependencia, ancestros, cambiarPadre, crear, crearDetrasDe, descendientes, eliminar, indexar, meterUnNivel, mover, nuevoId, quitarDependencia, sacarUnNivel } from '/lib/arbol.js';
+import { actualizar, agregarDependencia, ancestros, cambiarPadre, crear, crearDetrasDe, descendientes, duplicar, eliminar, indexar, meterUnNivel, mover, nuevoId, quitarDependencia, sacarUnNivel } from '/lib/arbol.js';
 import { agregarFeriado, calendarioDe, quitarFeriado } from '/lib/calendario.js';
 import { FILTROS, ajustarFoco, filtrar, hayFiltro, idsDelFoco } from '/lib/filtros.js';
 import { momentoLocal } from '/lib/fechas.js';
@@ -17,7 +17,7 @@ import { resumenes } from '/lib/resumen.js';
 import { derivar, formatoDias, pendientesQueCuelgan } from '/lib/sumas.js';
 import { agregarTag, cambiarTag, eliminarTag, ponerTag } from '/lib/tags.js';
 import { h, pintarEn } from './dom.js';
-import { nombreDe } from './piezas.js';
+import { nombreDe, plegadoDeTodo } from './piezas.js';
 import { pintarDetalle, pintarTabla } from './vista-gestion.js';
 import { ESCALAS_DEL_GANTT, MODOS_DEL_GANTT, crearGantt } from './vista-gantt.js';
 import { crearMapa } from './vista-mapa.js';
@@ -760,6 +760,40 @@ const acciones = {
     if (mutar((lista) => eliminar(lista, id))) avisar(`Se eliminó «${nombre}».`, { conDeshacer: true });
   },
 
+  /**
+   * Duplica el entregable con todo lo que cuelga de él (ver `duplicar`), para
+   * usarlo como plantilla. No pregunta: es un solo paso de deshacer y el aviso
+   * lo ofrece. La copia queda seleccionada y a la vista, plegada como el
+   * original, y con su nombre listo para cambiarlo: en Gestión, el de su fila;
+   * en el Mapa y en el Gantt, el del detalle.
+   */
+  duplicar(id) {
+    if (!estado.derivados?.porId.has(id)) return;
+    const { indice } = estado.derivados;
+    const nombre = nombreDe(indice.porId.get(id));
+    const cuelgan = descendientes(indice, id).length;
+    let ids = null;
+    const cambio = (lista) => {
+      const duplicado = duplicar(lista, id, nuevoId);
+      ids = duplicado.ids;
+      return duplicado.lista;
+    };
+    // Usarlo de plantilla es tocarlo: el recién creado ya no se descarta por estar vacío.
+    if (recienCreado?.id === id) recienCreado = null;
+    if (!mutar(cambio)) return;
+    const copia = ids.get(id);
+    for (const conjunto of ['colapsadosGestion', 'colapsadosMapa']) {
+      for (const [original, suCopia] of ids) if (estado.ui[conjunto].has(original)) estado.ui[conjunto].add(suCopia);
+    }
+    estado.seleccion = copia;
+    expandirHasta(copia, { enElMapa: estado.ui.vista === 'mapa' });
+    const aviso = asegurarVisible(copia);
+    const conLoQueCuelga = cuelgan === 0 ? '' : ` con ${cuelgan === 1 ? 'el entregable que cuelga' : `los ${cuelgan} entregables que cuelgan`} de él`;
+    avisar(`Se duplicó «${nombre}»${conLoQueCuelga}.${aviso ? ` ${aviso}` : ''}`, { conDeshacer: true });
+    const foco = estado.ui.vista === 'gestion' ? `fila:${copia}:nombre` : `detalle:${copia}:nombre`;
+    programarPintado({ foco, mostrar: copia, seleccionarTexto: true });
+  },
+
   /** Intro y Esc en el nombre: confirmar, seguir creando o descartar lo recién creado y vacío. */
   teclaEnNombre: (id, evento) => teclaEnNombre(id, evento),
 
@@ -786,8 +820,27 @@ const acciones = {
     programarPintado();
   },
 
-  colapsarEnGestion(ids) {
-    estado.ui.colapsadosGestion = new Set(ids);
+  /**
+   * Pliega todas las ramas, y quedan solo las raíces, o, si no hay nada
+   * desplegado a la vista, las despliega todas (ver `plegadoDeTodo`): el botón
+   * de la cabecera «Entregable» y Ctrl+Mayús+Espacio. Como el triángulo, no
+   * actúa con un filtro o una búsqueda, que muestran todo desplegado.
+   *
+   * `desde`: con el atajo, el entregable de la fila que tiene el foco. Si al
+   * plegar su fila desaparece, el foco pasa al nombre de su raíz, que queda
+   * seleccionada; `focoDeNombre(raiz)` da la clave de ese nombre en la vista.
+   */
+  alternarTodo({ desde = null, focoDeNombre = null } = {}) {
+    if (!estado.doc || hayFiltro(estado.ui)) return;
+    const { ramas, hayExpandido } = plegadoDeTodo(estado);
+    if (ramas.length === 0) return;
+    estado.ui.colapsadosGestion = new Set(hayExpandido ? ramas : []);
+    const raiz = desde === null ? null : [desde, ...ancestros(estado.derivados.indice, desde)].at(-1);
+    if (hayExpandido && raiz !== desde) {
+      estado.seleccion = raiz;
+      programarPintado({ foco: focoDeNombre(raiz), mostrar: raiz });
+      return;
+    }
     programarPintado();
   },
 
@@ -986,6 +1039,8 @@ const gantt = crearGantt($('vista-gantt'), contexto);
 let cuadro = null;
 let focoPedido = null;
 let mostrarPedido = null;
+/** Si al dar `focoPedido` se selecciona además el texto del campo, para escribir encima (el nombre de una copia). */
+let textoPedido = false;
 /** Como `focoPedido`, sin mover el scroll para enseñar el control. */
 let focoSinDesplazar = null;
 /** Mientras se pinta: el foco que se pierde y se devuelve entonces no es cosa del usuario. */
@@ -994,8 +1049,11 @@ let pintando = false;
 let pintadoRetenido = false;
 let temporizadorDeRetencion = null;
 
-function programarPintado({ foco, mostrar } = {}) {
-  if (foco) focoPedido = foco;
+function programarPintado({ foco, mostrar, seleccionarTexto = false } = {}) {
+  if (foco) {
+    focoPedido = foco;
+    textoPedido = seleccionarTexto;
+  }
   if (mostrar) mostrarPedido = mostrar;
   if (pintadoRetenido) return;
   cuadro ??= requestAnimationFrame(() => {
@@ -1110,10 +1168,13 @@ function pintarTodo() {
   if ($('dialogo-repaso').open) pintarRepaso($('repaso-cuerpo'), contexto);
   if ($('dialogo-ayuda').open) pintarAyuda($('ayuda-cuerpo'), contexto);
 
-  if (focoPedido) darFoco(focoPedido);
-  else if (focoSinDesplazar) darFoco(focoSinDesplazar, { preventScroll: true });
+  if (focoPedido) {
+    darFoco(focoPedido);
+    if (textoPedido && document.activeElement?.dataset.foco === focoPedido) document.activeElement.select?.();
+  } else if (focoSinDesplazar) darFoco(focoSinDesplazar, { preventScroll: true });
   else if (conFoco && document.activeElement === document.body) darFoco(conFoco);
   focoPedido = null;
+  textoPedido = false;
   focoSinDesplazar = null;
   if (mostrarPedido) {
     document.querySelector(`tr[data-id="${CSS.escape(mostrarPedido)}"]`)?.scrollIntoView({ block: 'nearest' });
