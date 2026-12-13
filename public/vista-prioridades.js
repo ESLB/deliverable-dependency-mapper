@@ -3,7 +3,7 @@
 // copiarlo en Markdown. Se abre desde el menú del foco, en la barra. Lo que
 // enseña sale de lib/prioridades.js, igual que lo que copia: aquí solo se pinta.
 
-import { datosDeLaPrioridad, prioridadesDelFoco } from '/lib/prioridades.js';
+import { datosDeLaPrioridad, prioridadesDelFoco, textoDeRuta } from '/lib/prioridades.js';
 import { h, pintarEn } from './dom.js';
 import { MARCA_DE_FOCO, focoActivo } from './piezas.js';
 
@@ -38,6 +38,7 @@ export function pintarPrioridades(cuerpo, { estado, acciones }) {
 
   const enfocado = (prioridad, lugar) => {
     const datos = datosDeLaPrioridad(prioridad);
+    const ruta = textoDeRuta(prioridad);
     const boton = (texto, delta, titulo, deshabilitado) =>
       h('button', { type: 'button', class: 'boton-orden', title: titulo, 'aria-label': `${titulo}: ${prioridad.nombre}`, disabled: deshabilitado || bloqueado, onclick: () => acciones.moverPrioridad(prioridad.id, delta) }, texto);
     return h(
@@ -45,7 +46,7 @@ export function pintarPrioridades(cuerpo, { estado, acciones }) {
       {
         class: ['prioridad', prioridad.situacion !== 'pendiente' && prioridad.situacion],
         tabindex: '0',
-        'aria-label': `#${prioridad.numero} ${prioridad.nombre}${datos ? `, ${datos}` : ''}`,
+        'aria-label': `#${prioridad.numero} ${prioridad.nombre}${ruta ? `, en ${ruta}` : ''}${datos ? `, ${datos}` : ''}`,
         dataset: { id: prioridad.id, foco: `prioridad:${prioridad.id}` },
         onkeydown: (evento) => teclaEnPrioridad(evento, prioridad.id, acciones),
       },
@@ -53,7 +54,14 @@ export function pintarPrioridades(cuerpo, { estado, acciones }) {
         'div',
         { class: 'prioridad-cabecera' },
         h('span', { class: 'prioridad-numero' }, `#${prioridad.numero}`),
-        h('div', { class: 'prioridad-textos' }, h('span', { class: 'prioridad-nombre' }, prioridad.nombre), datos && h('span', { class: 'prioridad-datos' }, datos)),
+        // Debajo del nombre, la ruta de la que cuelga (nada en una raíz) y luego responsables y fecha.
+        h(
+          'div',
+          { class: 'prioridad-textos' },
+          h('span', { class: 'prioridad-nombre' }, prioridad.nombre),
+          ruta && h('span', { class: 'prioridad-ruta' }, ruta),
+          datos && h('span', { class: 'prioridad-datos' }, datos),
+        ),
         h(
           'span',
           { class: 'prioridad-botones' },

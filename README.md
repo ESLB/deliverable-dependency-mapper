@@ -213,15 +213,17 @@ Las tres vistas comparten el resumen general, la exportación a Markdown,
     árbol. El orden solo informa: no cambia fechas, ni el Gantt, ni el orden
     del árbol.
   - **Prioridades…** (en el menú del foco) abre un diálogo con lo marcado en
-    el activo, en su orden: cada uno con su número, nombre, responsables (las
+    el activo, en su orden: cada uno con su número, nombre, la ruta de la que
+    cuelga («Sistema nuevo › Fase 2», nada si es una raíz), responsables (las
     personas asignadas a él) y fecha tentativa (escrita como en «Copiar
     resumen»), y debajo, si tiene algo, **Necesita antes** (lo pendiente que
     hace falta antes para terminarlo, toda la cadena, en el orden en que hay
     que hacerlo; lo que necesitan dos enfocados sale en los dos) e **Incluye**
     (lo pendiente que cuelga de él, en el orden del árbol y sangrado por
-    nivel). Se reordena con ↑ y ↓ de cada uno o con Alt+↑/↓, también con el
-    foco puesto, y se deshace con Ctrl+Z (con el diálogo cerrado). **Copiar en
-    Markdown** deja en el portapapeles lo mismo que se ve. Sin nada marcado lo
+    nivel); estas dos listas no llevan ruta. Se reordena con ↑ y ↓ de cada
+    uno o con Alt+↑/↓, también con el foco puesto, y se deshace con Ctrl+Z (con
+    el diálogo cerrado). **Copiar en Markdown** deja en el portapapeles lo
+    mismo que se ve, con la ruta en cursiva bajo el título. Sin nada marcado lo
     dice en una línea.
   - **Varios focos.** Lo marcado se agrupa en focos con nombre («Hoy»,
     «Pedido de Ana», «Comité»), y un entregable puede estar en varios. Siempre

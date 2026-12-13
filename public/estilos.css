@@ -932,6 +932,7 @@ button.enlace:hover:not(:disabled) { background: transparent; filter: brightness
 .prioridad-nombre { font-weight: 600; overflow-wrap: anywhere; }
 .prioridad.hecho .prioridad-nombre { text-decoration: line-through; color: var(--tinta-2); }
 .prioridad.despriorizado .prioridad-nombre { font-style: italic; color: var(--tinta-2); }
+.prioridad-ruta { color: var(--tinta-2); font-size: 11.5px; overflow-wrap: anywhere; }
 .prioridad-datos { color: var(--tinta-2); font-size: 12.5px; }
 .prioridad-botones { flex: none; display: flex; gap: 2px; }
 /* Discretos: sin borde hasta pasar por encima. */

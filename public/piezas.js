@@ -158,12 +158,8 @@ export const QUE_ES_PRIVADA = 'Con «Ocultar privadas» puesto, esta raíz y tod
 
 export const QUE_ES_SEPARADOR = 'Una barra entre esta raíz y la siguiente, para agrupar raíces a la vista. No cuenta en nada.';
 
-/** Nombres de los ancestros, de la raíz hacia abajo. */
-export function rutaDe(indice, id) {
-  return ancestros(indice, id)
-    .reverse()
-    .map((ancestro) => nombreDe(indice.porId.get(ancestro)));
-}
+/** Nombres de los ancestros, de la raíz hacia abajo. Vive en lib/arbol.js porque también la usa lib/prioridades.js. */
+export { rutaDe } from '/lib/arbol.js';
 
 /** El ancestro más cercano que tiene asignada la criticidad que este entregable hereda. */
 export function origenDeCriticidad(indice, id, valor) {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizar } from '../lib/arbol.js';
-import { prioridadesDelFoco, prioridadesEnMarkdown, textoDeLinea } from '../lib/prioridades.js';
+import { prioridadesDelFoco, prioridadesEnMarkdown, textoDeLinea, textoDeRuta } from '../lib/prioridades.js';
 import { documentoSinPrivados } from '../lib/privado.js';
 import { derivar } from '../lib/sumas.js';
 
@@ -98,6 +98,43 @@ test('prioridadesDelFoco: con lo privado oculto no sale, ni cuenta en los númer
   ]);
 });
 
+test('ruta: los ancestros del enfocado, de la raíz al padre; nada en una raíz ni en sus líneas', () => {
+  const [migrar, lanzar, portada] = prioridades();
+  assert.deepEqual(migrar.ruta, []);
+  assert.deepEqual(lanzar.ruta, []);
+  assert.deepEqual(portada.ruta, ['Web']);
+  assert.equal(textoDeRuta(migrar), '');
+  assert.ok([...portada.necesitaAntes, ...migrar.incluye].every((linea) => !('ruta' in linea)), 'las líneas de los bloques no llevan ruta');
+  const hondo = normalizar({
+    focos: [{ id: 'f', nombre: 'F' }],
+    entregables: [
+      { id: 's', nombre: 'Sistema nuevo' },
+      { id: 'f2', padre: 's', nombre: 'Fase 2' },
+      { id: 'sin', padre: 'f2', nombre: '  ' },
+      { id: 'p', padre: 'sin', nombre: 'Pruebas', focos: ['f'] },
+    ],
+  });
+  const [pruebas] = prioridadesDelFoco(derivar(hondo.entregables), hondo.focos[0], { nombresDePersonas, ahora: AHORA });
+  assert.equal(textoDeRuta(pruebas), 'Sistema nuevo › Fase 2 › (sin nombre)');
+  assert.equal(prioridadesEnMarkdown('F', [pruebas]), '# Foco: F\n\n## 1. Pruebas\n*Sistema nuevo › Fase 2 › (sin nombre)*\n', 'sin datos detrás, sin el salto de línea');
+});
+
+test('ruta: con lo privado oculto no nombra nada oculto', () => {
+  const doc = normalizar({
+    focos: [{ id: 'f', nombre: 'F' }],
+    entregables: [
+      { id: 'secreto', nombre: 'Proyecto secreto', privado: true },
+      { id: 'x', padre: 'secreto', nombre: 'Dentro', focos: ['f'] },
+      { id: 'web', nombre: 'Web' },
+      { id: 'y', padre: 'web', nombre: 'Portada', focos: ['f'] },
+    ],
+  });
+  const aLaVista = documentoSinPrivados(doc);
+  const lista = prioridadesDelFoco(derivar(aLaVista.entregables), aLaVista.focos[0], { nombresDePersonas, ahora: AHORA });
+  assert.deepEqual(lista.map((p) => [p.numero, p.nombre, textoDeRuta(p)]), [[1, 'Portada', 'Web']]);
+  assert.ok(!prioridadesEnMarkdown('F', lista).includes('secreto'));
+});
+
 test('textoDeLinea: nombre, responsables y fecha, con lo que tenga', () => {
   assert.equal(textoDeLinea({ nombre: 'A', responsables: ['Ana', 'Luis'], fecha: '15 dic 6pm' }), 'A — Ana, Luis — 15 dic 6pm');
   assert.equal(textoDeLinea({ nombre: 'A', responsables: [], fecha: '15 dic 6pm' }), 'A — 15 dic 6pm');
@@ -126,6 +163,7 @@ test('prioridadesEnMarkdown: lo mismo que se ve, listo para pegar', () => {
       'hecho',
       '',
       '## 3. Portada',
+      '*Web*  ',
       '5 ene 2027 9am',
       '',
       '**Necesita antes**',
