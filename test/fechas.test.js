@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { componerFecha, diasDeCalendarioEntre, diasHabilesEntre, esFechaTentativa, esMomento, estaVencida, formatoDia, formatoFecha, formatoFechaLargo, momentoLocal, partesDeFecha } from '../lib/fechas.js';
+import { componerFecha, diasDeCalendarioEntre, diasHabilesEntre, esFechaTentativa, esMomento, estaVencida, formatoDeDias, formatoDia, formatoFecha, formatoFechaLargo, momentoLocal, partesDeFecha } from '../lib/fechas.js';
 
 test('fecha tentativa: un día que existe y una de las tres horas', () => {
   assert.ok(esFechaTentativa('2026-12-15T09:00'));
@@ -57,6 +57,16 @@ test('momento: días del calendario entre dos y texto corto del día', () => {
   assert.equal(diasDeCalendarioEntre('2026-12-31T10:00', '2027-01-01T10:00'), 1);
   assert.equal(formatoDia('2026-12-10T16:40', 2026), 'jue 10 dic');
   assert.equal(formatoDia('2026-12-10T16:40', 2027), 'jue 10 dic 2026');
+});
+
+test('unos días seguidos: el mes y el año se dicen una vez, y el año solo si no es el actual', () => {
+  assert.equal(formatoDeDias('2026-12-25', '2026-12-25', 2026), 'vie 25 dic');
+  assert.equal(formatoDeDias('2027-02-01', '2027-02-19', 2027), 'lun 1 – vie 19 feb');
+  assert.equal(formatoDeDias('2027-02-01', '2027-02-19', 2026), 'lun 1 – vie 19 feb 2027');
+  assert.equal(formatoDeDias('2027-01-29', '2027-02-02', 2027), 'vie 29 ene – mar 2 feb');
+  assert.equal(formatoDeDias('2026-12-28', '2027-01-08', 2026), 'lun 28 dic – vie 8 ene 2027');
+  assert.equal(formatoDeDias('2026-12-28', '2027-01-08', 2027), 'lun 28 dic 2026 – vie 8 ene');
+  assert.equal(formatoDeDias('2027-12-27', '2028-01-07', 2026), 'lun 27 dic 2027 – vie 7 ene 2028');
 });
 
 // El 10 de diciembre de 2026 es jueves.

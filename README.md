@@ -52,10 +52,11 @@ lugar de `datos/entregables.json` y arrancarlo de nuevo.
   tiene el foco; el botón de la cabecera «Entregable» pliega o expande todo.
   El detalle muestra arriba lo que más se consulta (personas, tag, descripción,
   dependencias y padre) y, en un plegable cerrado de entrada, «Estado,
-  criticidad, urgencia, días y fecha»: hecho, despriorizado, privada y
+  criticidad, urgencia, días y fechas»: hecho, despriorizado, privada y
   separador (en una raíz), criticidad, urgencia, días que faltan y estimación
-  inicial, suma y duración, paralelizable, fecha tentativa y si llega, y lo que
-  falta para terminarlo. El plegable se recuerda abierto o cerrado al recargar,
+  inicial, suma y duración, tamaño (solo mientras falta definirlo),
+  paralelizable, inicio, fecha tentativa y si llega, y lo que falta para
+  terminarlo. El plegable se recuerda abierto o cerrado al recargar,
   y se abre solo si algo pide el foco dentro de él.
 - **Mapa**: el mismo árbol dibujado, con las dependencias como flechas. Las
   tarjetas no se editan ni se arrastran: un clic en una la selecciona y muestra
@@ -63,16 +64,21 @@ lugar de `datos/entregables.json` y arrancarlo de nuevo.
   seleccionado no hay detalle y el mapa ocupa todo; un clic en el fondo quita
   la selección. Un doble clic, o «Ver en Gestión» en el detalle, lleva al
   entregable en Gestión.
+- **Gantt**: lo pendiente puesto en el tiempo, de solo lectura. Nada se
+  arrastra ni se edita en él: un clic en una fila o en una barra la selecciona
+  y muestra el mismo detalle (como en el Mapa, solo con algo seleccionado y con
+  «Ver en Gestión»), donde se corrigen días, inicio o tamaño, y el Gantt se
+  pone al día. Ver «El Gantt», más abajo.
 
-**Esconder el detalle.** El botón » de su cabecera lo esconde, en las dos
-vistas, y la tabla o el mapa ocupan todo el ancho. Queda una pestaña fina,
-«« Detalle», en el borde derecho (debajo, a la derecha, cuando el detalle va
-debajo) para volver a mostrarlo. Se recuerda al recargar. Si algo pide el foco
+**Esconder el detalle.** El botón » de su cabecera lo esconde, en todas las
+vistas, y la tabla, el mapa o el Gantt ocupan todo el ancho. Queda una
+pestaña fina, «« Detalle», en el borde derecho (debajo, a la derecha, cuando
+el detalle va debajo) para volver a mostrarlo. Se recuerda al recargar. Si algo pide el foco
 en un control del detalle, se muestra solo. Con el detalle escondido, un clic
-en una tarjeta del Mapa solo la selecciona.
+en una tarjeta del Mapa o en una fila del Gantt solo la selecciona.
 
 La barra deja a la vista **Repaso** y **+ Raíz**; lo que se usa menos
-(**Personas**, **Tags**, **Exportar** y **Ayuda**) va en el menú **Más ▾**, que
+(**Personas**, **Tags**, **Calendario**, **Exportar** y **Ayuda**) va en el menú **Más ▾**, que
 se cierra al elegir, al hacer clic fuera y con Esc, y se recorre con las
 flechas.
 
@@ -111,6 +117,9 @@ diálogo abierto no actúa.
 | Ctrl+B | descripción | Negrita |
 | Intro, Tab, Mayús+Tab | viñeta de la descripción | Abrir la siguiente, meterla un nivel, sacarla |
 | Ctrl+rueda | mapa | Acercar o alejar |
+| ↑ / ↓ | nombre de una fila del Gantt | Pasar a la fila de arriba o de abajo (el globo dice cuándo va) |
+| Intro o Espacio | nombre de una fila del Gantt | Seleccionarla y ver su detalle |
+| ← / → | nombre de una rama del Gantt | Plegarla o desplegarla |
 
 En Mac vale Cmd por Ctrl, salvo en Ctrl+Y (Cmd+Y es el historial del
 navegador: para rehacer, Cmd+Mayús+Z), y Opción es Alt. Por eso, en el nombre
@@ -123,15 +132,57 @@ página. Está pensada para quien la recibe sin contexto; el estado vacío la
 menciona. Su contenido está en `public/vista-ayuda.js`, separado de cómo se
 pinta.
 
-Las dos comparten el resumen general, la exportación a Markdown, «Copiar
-resumen» y lo que decide qué se ve, que se suma entre sí:
+Las tres vistas comparten el resumen general, la exportación a Markdown,
+«Copiar resumen» y lo que decide qué se ve, que se suma entre sí:
 
 - **Filtros**: todos, criticidad Alta, por definir y para empezar. «Para
   empezar» deja las hojas pendientes que no esperan a nada; en Gestión las
   muestra como una lista, de más a menos urgentes.
 - **Búsqueda** por nombre, sin distinguir mayúsculas ni tildes.
 - **Persona**: solo lo asignado a una persona.
-- **Solo pendientes**: oculta lo hecho y lo despriorizado.
+- **Solo pendientes**: oculta lo hecho y lo despriorizado. El Gantt ya enseña
+  solo lo pendiente.
+
+Gestión y el Gantt comparten las ramas plegadas; el Mapa recuerda las suyas.
+
+**El Gantt.** Su barra tiene dos segmentos, **Por entregable | Por persona** y
+**Días | Semanas | Meses**, que se recuerdan al recargar (como la vista, que
+también va en la dirección: `#gantt`), y una leyenda mínima. A la izquierda,
+fija, la columna de nombres; a la derecha, el tiempo, con la cabecera fija
+arriba (meses, y días o semanas; en Meses, años y meses).
+
+- **Por entregable**: las mismas filas que Gestión, con sus filtros y su
+  plegado (el triángulo pliega aquí también), pero solo lo pendiente. Una hoja
+  con días es una barra sólida; sin días y con tamaño, una barra gris rayada;
+  sin nada, una «?» donde empezaría. Una rama es una barra más fina y, si se
+  alarga por su tamaño, lleva ese tramo gris rayado. El rombo es la fecha
+  tentativa. Lo muy corto se dibuja con un ancho mínimo para que se vea.
+- **Por persona**: un grupo por persona, en orden alfabético, y «Sin asignar»
+  al final; dentro, sus hojas pendientes por orden de inicio (una hoja con dos
+  personas sale en los dos grupos). La cabecera del grupo cuenta sus cruces, y
+  en sus filas se sombrean además sus días libres. Respeta la persona y la
+  búsqueda de la barra.
+- Lo que **no cuadra** va en rojo, con una etiqueta corta junto a la barra si
+  cabe: el tramo que se pasa de la fecha tentativa o del tamaño, una bandera en
+  el inicio de lo que empieza tarde y, en «Por persona», el tramo en que se
+  cruzan dos hojas de la misma persona.
+- El fondo sombrea los fines de semana y los feriados (en Días y Semanas), y
+  lleva la línea de hoy y una línea de puntos por cada repaso que cae en el rango.
+- **Al pasar el ratón** por una barra, al tocarla o con el foco en su nombre,
+  un globo dice su nombre, de qué día a qué día va (con la hora solo si no es
+  el principio o el final de la jornada, y el año si no es el actual), sus días
+  hábiles, sus personas, si es una estimación por tamaño, por qué empieza ahí y
+  cada descuadre y cada cruce en una frase (los cruces, los tres primeros y
+  cuántos más). También dicen su fecha la línea de hoy, los cortes de repaso, el
+  rombo, los feriados y los días libres.
+- El rango va del lunes de esta semana (o del de la semana del último repaso,
+  si fue en las últimas cuatro) hasta pasado el fin del programa y las fechas
+  tentativas, con un margen. Un programa puede acabar dentro de muchos años
+  (todo en fila y con tamaños grandes): se dibuja como mucho un año en Días,
+  tres en Semanas y diez en Meses, y la barra dice hasta cuándo sigue; lo que
+  empieza después lleva una marca «→» en el borde.
+- Sin nada pendiente, o si los filtros lo esconden todo, dice una frase en vez
+  de la cuadrícula.
 
 Una raíz puede llevar un **separador debajo** (en su detalle): una barra que la
 separa, con lo que cuelga de ella, de la raíz siguiente, para agrupar raíces a
@@ -158,6 +209,30 @@ otro. En el detalle de un entregable se elige
 su tag; su fila en Gestión y su tarjeta en el Mapa toman ese color. El nombre
 del tag no se repite en la fila: se ve en el detalle. Sirven para organizar a
 la vista: no cuentan en nada.
+
+**Calendario** (en «Más ▾») abre lo que no se trabaja: los **feriados**, que
+valen para todos, y los **días libres** de cada persona (se ven de una en una,
+eligiéndola en el título de la sección). Cada uno se agrega con «desde»,
+«hasta» (vacío es el mismo día) y la parte del día: todo el día, la mañana o
+la tarde. Se leen como «vie 25 dic» o «lun 1 – vie 19 feb · mañana», con el
+año cuando no es el actual, y cada uno tiene su ✕ para quitarlo. Lo que ya
+pasó queda al final y atenuado; no se borra solo. Un rango con «hasta» antes
+de «desde», o uno igual a otro ya anotado, se rechaza dentro del diálogo.
+«Llega / no llega» descuenta los feriados; los días libres solo frenan, en el
+Gantt, lo asignado a esa persona.
+
+En el detalle, dentro del plegable, dos campos más sirven al Gantt y no
+cambian ninguna cuenta:
+
+- **Inicio (no antes de)**: un día, que se puede quitar con su ✕. Sin él, el
+  Gantt lo pone en cuanto se pueda. Lo heredan los que cuelgan de él, y manda
+  el más tardío: el detalle dice cuándo le viene uno de un ancestro y de cuál.
+- **Tamaño**: a ojo, de Mínimo a Grande. Solo aparece mientras el Gantt lo
+  usa: en una hoja pendiente sin días y en una rama pendiente con algo sin
+  definir o con el desglose incompleto. No entra en sumas ni en «llega / no
+  llega».
+
+Ninguno de los dos se ve en las filas de la tabla.
 
 El botón **Repaso** abre la lista de las hojas pendientes, de la fecha más
 cercana a la más lejana, para poner al día cuánto le falta a cada una. Intro da
@@ -190,8 +265,9 @@ Un documento con una lista plana; el árbol sale del campo `padre`.
 {
   "version": 1,
   "revision": 12,
-  "personas": [{ "id": "ana", "nombre": "Ana" }],
+  "personas": [{ "id": "ana", "nombre": "Ana", "libres": [{ "desde": "2027-01-04", "hasta": "2027-01-08", "parte": "dia" }] }],
   "tags": [{ "id": "diseno", "nombre": "Diseño", "color": "#8b5cf6" }],
+  "feriados": [{ "desde": "2026-12-25", "hasta": "2026-12-25", "parte": "dia" }],
   "entregables": [
     {
       "id": "web",
@@ -204,6 +280,8 @@ Un documento con una lista plana; el árbol sale del campo `padre`.
       "revisadoEl": null,
       "paralelizable": false,
       "fechaTentativa": "2027-03-31T18:00",
+      "inicio": null,
+      "tamano": "mediano",
       "desgloseIncompleto": true,
       "hecho": false,
       "despriorizado": false,
@@ -234,6 +312,8 @@ Un documento con una lista plana; el árbol sale del campo `padre`.
 | `revisadoEl` | `"AAAA-MM-DDTHH:MM"` o `null` | Cuándo se puso al día por última vez lo que le falta a la hoja, en hora local. |
 | `paralelizable` | booleano | En una hoja: se puede hacer a la vez que lo demás paralelizable. En una rama: toda ella se hace a la vez que lo demás. Solo cambia la duración. |
 | `fechaTentativa` | `"AAAA-MM-DDTHH:00"` o `null` | Fecha tentativa de finalización, en hora local. La hora solo puede ser `09`, `14` o `18`. |
+| `inicio` | `"AAAA-MM-DD"` o `null` | «No antes de»: no empieza antes de las 9am de ese día. Vale en hojas y en ramas, y lo hereda lo que cuelga de él (cuenta el más tardío). Solo cambia el Gantt. |
+| `tamano` | `minimo`, `pequeno`, `mediano`, `grande` o `null` | Tamaño a ojo: unos 5, 21, 84 o 210 días hábiles. Solo sirve para dibujar el Gantt: no entra en sumas, duración ni plazos. |
 | `desgloseIncompleto` | booleano | A la rama todavía le faltan hojas por identificar. Solo cuenta si tiene hijos. |
 | `hecho` | booleano | Marcado como hecho. En una rama cubre todo lo que cuelga de ella. |
 | `despriorizado` | booleano | Ya no se tiene que hacer. Sigue en su sitio, pero no cuenta. En una rama cubre todo lo que cuelga de ella. |
@@ -244,8 +324,16 @@ Un documento con una lista plana; el árbol sale del campo `padre`.
 | `asignados` | lista de ids de personas | Quién se encarga. Vale en hojas y en ramas. |
 | `tag` | id de un tag o `null` | El tag que le da su color. Vale en hojas y en ramas, y no se hereda. |
 
-Cada persona de `personas` tiene un `id` único y un `nombre`. Los entregables
-la nombran por su id: por eso cambiarle el nombre lo cambia en todas partes.
+Cada persona de `personas` tiene un `id` único, un `nombre` y sus días libres
+(`libres`). Los entregables la nombran por su id: por eso cambiarle el nombre
+lo cambia en todas partes.
+
+`feriados` (del documento) y `libres` (de cada persona) son listas de rangos
+`{ "desde": "AAAA-MM-DD", "hasta": "AAAA-MM-DD", "parte": "dia" | "manana" | "tarde" }`,
+con `desde` no posterior a `hasta`. La parte vale para cada día del rango: la
+mañana es de 9am a 2pm y la tarde de 2pm a 6pm. Al leer se ordenan por
+`desde`; escritos a mano, sin `hasta` son un solo día y sin `parte`, el día
+entero. Un archivo sin ellos vale como sin feriados ni días libres.
 
 Cada tag de `tags` tiene un `id` único, un `nombre` y un `color` escrito como
 `"#8b5cf6"`. Los entregables también lo nombran por su id: cambiarle el nombre
@@ -278,12 +366,19 @@ editar y el archivo no se toca.
 | Niveles y definiciones de criticidad y urgencia | `lib/reglas.js` |
 | Herencia de la criticidad: la efectiva es la más alta entre la propia y la heredada | `lib/reglas.js`, función `criticidadEfectiva` |
 | Cuándo un entregable está hecho, despriorizado o pendiente | `lib/reglas.js`, función `situacionDe` |
-| Horas que se pueden elegir en la fecha tentativa y cómo se escribe | `lib/fechas.js` |
+| Horas que se pueden elegir en la fecha tentativa y cómo se escribe; cómo se escribe un rango de días (`formatoDeDias`) | `lib/fechas.js` |
 | Formato de las notas y ayudas para escribirlas | `lib/notas.js` |
 | Qué entra en la suma de una rama y en el resumen; cuándo algo está bloqueado | `lib/sumas.js`, función `derivar` |
 | Cuál es la estimación inicial de una hoja y cuándo se fija | `lib/reglas.js`, funciones `estimacionDe` y `estimacionAlCambiarDias` |
 | Cómo se calcula la duración: qué va en fila y qué en paralelo | `lib/reglas.js`, funciones `duracionDeHoja`, `duracionDeRama` y `aporteDeRama` |
 | Qué es un día hábil y cuántos hay entre dos momentos | `lib/fechas.js`, función `diasHabilesEntre` |
+| Qué medias jornadas se trabaja con feriados y días libres; cómo se cuentan y se avanzan días hábiles sobre ellas; tope de una cuenta | `lib/calendario.js`, constante `TOPE_DE_DIAS` |
+| Días de cada tamaño y su nombre | `lib/reglas.js`, constantes `TAMANOS` y `ETIQUETA_DE_TAMANO` |
+| Cuándo el detalle ofrece el tamaño | `public/vista-gestion.js`, función `campoDeTamano` |
+| Cuándo empieza y termina cada cosa en el Gantt, cuándo se alarga una rama por su tamaño, qué es un descuadre y un cruce | `lib/gantt.js`, función `programar` |
+| Qué días dibuja el Gantt (desde cuándo, el margen y el tope de cada escala), cuánto mide un día en cada escala, dónde cae una hora dentro del día y qué dice la cabecera | `lib/escala.js`, constante `ESCALAS` y función `rangoDelGantt` |
+| Qué filas tiene el Gantt en cada modo y en qué orden; qué dice el globo de una barra, cada descuadre y cada cruce; cuántos cruces cuenta | `lib/filas-gantt.js`, funciones `filasPorEntregable`, `gruposPorPersona` y `globoDeBarra` |
+| Cómo se dibujan las barras del Gantt, sus etiquetas y su leyenda; alto de fila y ancho de la columna de nombres | `public/vista-gantt.js` y, en `public/estilos.css`, las reglas `.gantt-*` (las medidas deben coincidir) |
 | Cuándo algo llega a su fecha, llega justo o no llega | `lib/plazo.js`, función `plazosDe` |
 | Qué entra en un repaso, qué se anota y cómo se reparte el cambio entre avance, reestimación y alcance | `lib/repaso.js` |
 | Qué dependencias son válidas; validación del archivo | `lib/arbol.js` |
@@ -346,14 +441,38 @@ Las reglas en vigor:
   pendiente hasta que se marca como hecha.
 - La fecha tentativa no cambia ninguna cuenta. Ordena el repaso, y de ella sale
   el **plazo** de lo pendiente: lo que necesita contra los días hábiles que
-  quedan. «Necesita» es su duración o, si es más larga, la cadena de lo que
+  quedan, descontando los feriados del Calendario. «Necesita» es su duración o, si es más larga, la cadena de lo que
   tiene que esperar. Con eso el plazo dice si llega, si llega justo (menos de un
   día hábil de margen), si no llega, si ya pasó o si no se sabe porque faltan
-  hojas por definir. Es un mínimo: no sabe cuándo se empieza ni si las personas
-  están libres.
+  hojas por definir. Es un mínimo: no sabe cuándo se empieza ni mira los días
+  libres de las personas.
 - Un día hábil va de lunes a viernes, de 9am a 6pm; la mañana (hasta las 2pm) y
-  la tarde valen medio día cada una. De hoy cuenta lo que queda de jornada. No
-  se cuentan feriados.
+  la tarde valen medio día cada una. De hoy cuenta lo que queda de jornada. Un
+  feriado quita lo que cubre (el día o media jornada) para todos. Un día libre
+  de una persona solo lo quita para lo que tiene asignado, y con varias
+  personas asignadas el trabajo avanza mientras alguna esté.
+- El **Gantt** pone en el tiempo lo pendiente y cuenta lo mismo que la
+  duración: lo paralelo empieza a la vez y lo que va en fila espera a que
+  termine lo paralelo más largo, y luego va uno detrás de otro en el orden del
+  árbol. Una rama paralela es un bloque con su propia fila. Lo que espera a
+  algo empieza cuando ese algo termina, aunque eso lo adelante en la fila.
+  Nada empieza antes de su `inicio` (ni del de sus ancestros). Cada hoja avanza
+  con los feriados y los días libres de sus personas.
+- En el Gantt una hoja sin días se dibuja con lo que dice su tamaño, como
+  estimada; sin tamaño no mide nada. Una rama a la que le falta definir algo y
+  tiene tamaño se alarga hasta su inicio más su tamaño, con un tramo estimado:
+  lo que la espera, y la fila si va en fila, empieza después. Si lo que cuelga
+  de ella ya termina más tarde, «no cabe». Con todo definido, el tamaño no
+  cuenta.
+- El Gantt avisa de **descuadres**: una rama que no cabe en su tamaño, algo que
+  termina después de su fecha tentativa y algo con inicio propio que arranca
+  otro día más tarde por la fila, por esperar a algo o por el inicio de arriba
+  (no por saltar días no hábiles). Y de **cruces**: dos hojas con días de una
+  misma persona que se pisan. Las estimadas por tamaño no cruzan.
+- La vista Gantt programa siempre el documento a la vista entero (sin lo
+  privado, si está oculto): los filtros, la búsqueda, la persona y el plegado
+  solo esconden filas, nunca cambian una fecha. Lo hecho y lo despriorizado no
+  salen.
 - El repaso reparte el cambio de lo que falta en tres: **avance** (hojas hechas
   y hojas a las que les falta menos), **reestimación** (hojas a las que les
   falta más, o que pasaron de no estar definidas a estarlo) y **alcance** (hojas
@@ -424,7 +543,7 @@ Las reglas en vigor:
 server.js      punto de entrada
 servidor/      HTTP y archivo de datos (app.js, almacen.js)
 lib/           lógica pura, compartida por el servidor, las pruebas y la página
-public/        la página: app.js (estado, guardado y barra), vista-gestion.js, vista-mapa.js, vista-personas.js, vista-tags.js, vista-nota.js, vista-repaso.js, vista-ayuda.js, piezas.js y dom.js
+public/        la página: app.js (estado, guardado y barra), vista-gestion.js, vista-mapa.js, vista-gantt.js, vista-personas.js, vista-tags.js, vista-calendario.js, vista-nota.js, vista-repaso.js, vista-ayuda.js, piezas.js y dom.js
 test/          pruebas con el runner de Node
 ejemplo/       datos inventados para probar
 datos/         tus datos y sus copias diarias en datos/copias/ (ignorada por git)

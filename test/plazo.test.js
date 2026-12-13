@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { completar } from '../lib/arbol.js';
+import { calendarioDe } from '../lib/calendario.js';
 import { plazosDe } from '../lib/plazo.js';
 import { derivar } from '../lib/sumas.js';
 
@@ -81,4 +82,18 @@ test('plazo: de hoy cuenta lo que queda de jornada', () => {
   assert.equal(plazos(lista, '2026-12-10T09:00').get('a').estado, 'justo');
   assert.equal(plazos(lista, '2026-12-10T16:00').get('a').estado, 'no-llega');
   assert.equal(plazos(lista, '2026-12-10T16:00').get('a').habiles, 0.25);
+});
+
+test('plazo: los feriados no cuentan como días hábiles; los días libres de las personas, sí', () => {
+  const lista = [{ id: 'a', dias: 1.5, fechaTentativa: VIERNES, asignados: ['ana'] }].map(completar);
+  const derivados = derivar(lista);
+  const calendario = calendarioDe({
+    feriados: [{ desde: '2026-12-11', hasta: '2026-12-11', parte: 'manana' }],
+    personas: [{ id: 'ana', nombre: 'Ana', libres: [{ desde: '2026-12-10', hasta: '2026-12-11', parte: 'dia' }] }],
+  });
+  assert.equal(plazosDe(derivados, AHORA).get('a').estado, 'justo', 'sin calendario, 2 días hábiles');
+  const conFeriado = plazosDe(derivados, AHORA, calendario).get('a');
+  assert.equal(conFeriado.habiles, 1.5);
+  assert.equal(conFeriado.estado, 'justo');
+  assert.equal(plazosDe(derivar([{ ...lista[0], dias: 1.75 }]), AHORA, calendario).get('a').estado, 'no-llega');
 });

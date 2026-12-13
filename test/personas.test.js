@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { actualizar, completar, crear, normalizar, validar } from '../lib/arbol.js';
-import { agregarPersona, asignar, cargaPorPersona, desasignar, eliminarPersona, ordenarPersonas, renombrarPersona } from '../lib/personas.js';
+import { agregarDiaLibre, agregarPersona, asignar, cargaPorPersona, desasignar, eliminarPersona, ordenarPersonas, quitarDiaLibre, renombrarPersona } from '../lib/personas.js';
 import { derivar } from '../lib/sumas.js';
 
 const ejemplo = async () => {
@@ -28,7 +28,7 @@ const asignados = (doc, id) => doc.entregables.find((e) => e.id === id).asignado
 test('agregarPersona: la agrega al final con el nombre limpio y no toca el documento original', () => {
   const doc = base();
   const nuevo = agregarPersona(doc, { id: 'marta', nombre: '  Marta   Ríos ' });
-  assert.deepEqual(nuevo.personas.at(-1), { id: 'marta', nombre: 'Marta Ríos' });
+  assert.deepEqual(nuevo.personas.at(-1), { id: 'marta', nombre: 'Marta Ríos', libres: [] });
   assert.equal(doc.personas.length, 2);
   assert.deepEqual(validar(nuevo), []);
 });
@@ -60,7 +60,7 @@ test('renombrarPersona: admite corregir su propio nombre y rechaza chocar con ot
 
 test('eliminarPersona: la quita de la lista y de todos los entregables', () => {
   const nuevo = eliminarPersona(base(), 'ana');
-  assert.deepEqual(nuevo.personas, [{ id: 'luis', nombre: 'Luis' }]);
+  assert.deepEqual(nuevo.personas, [{ id: 'luis', nombre: 'Luis', libres: [] }]);
   assert.deepEqual(asignados(nuevo, 'r'), []);
   assert.deepEqual(asignados(nuevo, 'a'), ['luis']);
   assert.deepEqual(validar(nuevo), []);
@@ -123,4 +123,24 @@ test('ordenarPersonas: alfabético sin fijarse en mayúsculas ni tildes, sin toc
   const personas = [{ id: '1', nombre: 'luis' }, { id: '2', nombre: 'Ángela' }, { id: '3', nombre: 'Ana' }];
   assert.deepEqual(ordenarPersonas(personas).map((p) => p.nombre), ['Ana', 'Ángela', 'luis']);
   assert.equal(personas[0].nombre, 'luis');
+});
+
+test('agregarDiaLibre y quitarDiaLibre: en orden, sin repetir y solo de esa persona', () => {
+  const doc = base();
+  const conUno = agregarDiaLibre(doc, 'ana', { desde: '2027-01-04', hasta: '2027-01-08' });
+  const conDos = agregarDiaLibre(conUno, 'ana', { desde: '2026-12-24', parte: 'tarde' });
+  assert.deepEqual(conDos.personas[0].libres, [
+    { desde: '2026-12-24', hasta: '2026-12-24', parte: 'tarde' },
+    { desde: '2027-01-04', hasta: '2027-01-08', parte: 'dia' },
+  ]);
+  assert.deepEqual(conDos.personas[1].libres, [], 'Luis no cambia');
+  assert.deepEqual(doc.personas[0].libres, [], 'no toca el documento original');
+  assert.deepEqual(validar(conDos), []);
+  assert.throws(() => agregarDiaLibre(conDos, 'ana', { desde: '2026-12-24', parte: 'tarde' }), /Ya está anotado ese día libre de «Ana»/);
+  assert.throws(() => agregarDiaLibre(doc, 'ana', { desde: '2027-01-08', hasta: '2027-01-04' }), /«hasta» no puede ser anterior/);
+  assert.throws(() => agregarDiaLibre(doc, 'nadie', { desde: '2027-01-08' }), /No existe la persona/);
+
+  assert.deepEqual(quitarDiaLibre(conDos, 'ana', { desde: '2027-01-04', hasta: '2027-01-08', parte: 'dia' }).personas[0].libres, [{ desde: '2026-12-24', hasta: '2026-12-24', parte: 'tarde' }]);
+  assert.equal(quitarDiaLibre(conDos, 'luis', { desde: '2027-01-04', hasta: '2027-01-08' }), conDos, 'quitar uno que no tiene no cambia nada');
+  assert.throws(() => quitarDiaLibre(doc, 'nadie', { desde: '2027-01-08' }), /No existe la persona/);
 });

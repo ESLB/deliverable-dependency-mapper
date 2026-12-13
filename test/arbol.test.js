@@ -113,6 +113,8 @@ test('normalizar: rellena los campos opcionales omitidos', () => {
     revisadoEl: null,
     paralelizable: false,
     fechaTentativa: null,
+    inicio: null,
+    tamano: null,
     desgloseIncompleto: false,
     hecho: false,
     despriorizado: false,
@@ -127,7 +129,8 @@ test('normalizar: rellena los campos opcionales omitidos', () => {
   assert.deepEqual(normal.tags, [], 'un documento sin tags vale como una lista vacía');
   assert.deepEqual(normal.repasos, [], 'un documento sin repasos vale como una lista vacía');
   assert.equal(normal.fotoDeRepaso, null);
-  assert.deepEqual(documentoVacio(), { version: 1, revision: 0, personas: [], tags: [], entregables: [], repasos: [], fotoDeRepaso: null });
+  assert.deepEqual(normal.feriados, [], 'un documento sin feriados vale como una lista vacía');
+  assert.deepEqual(documentoVacio(), { version: 1, revision: 0, personas: [], tags: [], feriados: [], entregables: [], repasos: [], fotoDeRepaso: null });
 });
 
 test('validar: la estimación inicial, el momento de la revisión y la marca de paralelizable', () => {
@@ -365,4 +368,45 @@ test('sacarUnNivel: sigue las reglas de cambiar de padre', () => {
   assert.deepEqual(validar(doc(fuera)), []);
   const conDependencia = actualizar(base(), 'a1x', { dependeDe: ['b'] });
   assert.deepEqual(indexar(sacarUnNivel(conDependencia, 'a1x')).porId.get('a1x').dependeDe, ['b'], 'conserva sus dependencias');
+});
+
+test('validar y actualizar: el inicio y el tamaño', () => {
+  const con = (campos) => validar(doc([completar({ id: 'a', ...campos })]));
+  assert.deepEqual(con({ inicio: '2027-01-04', tamano: 'grande' }), []);
+  assert.match(con({ inicio: '2027-01-04T09:00' })[0], /«inicio» debe ser un día como "2026-12-15", o null/);
+  assert.match(con({ inicio: '2027-02-30' })[0], /«inicio» debe ser un día/);
+  assert.match(con({ tamano: 'enorme' })[0], /«tamano» debe ser minimo, pequeno, mediano, grande o null/);
+  assert.match(con({ tamano: 'toString' })[0], /«tamano» debe ser/);
+
+  const lista = base();
+  const cambiada = actualizar(lista, 'a', { inicio: '2027-01-04', tamano: 'mediano' });
+  assert.equal(cambiada.find((e) => e.id === 'a').inicio, '2027-01-04');
+  assert.equal(cambiada.find((e) => e.id === 'a').tamano, 'mediano');
+  assert.equal(lista.find((e) => e.id === 'a').inicio, null, 'no toca la lista original');
+  assert.equal(actualizar(cambiada, 'a', { inicio: null, tamano: null }).find((e) => e.id === 'a').tamano, null);
+  assert.throws(() => actualizar(lista, 'a', { tamano: 'x' }), /«tamano» debe ser/);
+  assert.throws(() => actualizar(lista, 'a', { inicio: 'lunes' }), /«inicio» debe ser/);
+});
+
+test('normalizar y validar: feriados y días libres', () => {
+  const leido = normalizar({
+    feriados: [{ desde: '2026-12-25' }, { desde: '2026-12-08', hasta: '2026-12-08', parte: 'tarde' }],
+    personas: [{ id: 'ana', nombre: 'Ana', libres: [{ desde: '2027-01-04', hasta: '2027-01-08' }] }, { id: 'luis', nombre: 'Luis' }],
+    entregables: [],
+  });
+  assert.deepEqual(leido.feriados, [
+    { desde: '2026-12-08', hasta: '2026-12-08', parte: 'tarde' },
+    { desde: '2026-12-25', hasta: '2026-12-25', parte: 'dia' },
+  ], 'se ordenan por «desde» y se rellena lo omitido');
+  assert.deepEqual(leido.personas[0].libres, [{ desde: '2027-01-04', hasta: '2027-01-08', parte: 'dia' }]);
+  assert.deepEqual(leido.personas[1].libres, [], 'una persona de antes no tiene días libres');
+  assert.deepEqual(validar(leido), []);
+
+  const con = (cambios) => validar({ ...documentoVacio(), ...cambios });
+  assert.match(con({ feriados: 'navidad' })[0], /«feriados» debe ser una lista/);
+  assert.match(con({ feriados: [{ desde: '2026-12-25', hasta: '2026-12-24', parte: 'dia' }] })[0], /Feriado n\.º 1: «hasta» no puede ser anterior a «desde»/);
+  assert.match(con({ feriados: [{ desde: '2026-12-25', hasta: '2026-12-25', parte: 'noche' }] })[0], /Feriado n\.º 1: «parte» debe ser dia, manana o tarde/);
+  assert.match(con({ personas: [{ id: 'ana', nombre: 'Ana', libres: [{ desde: 'x', hasta: '2026-12-25', parte: 'dia' }] }] })[0], /Persona «ana», día libre n\.º 1: «desde» debe ser un día/);
+  assert.match(con({ personas: [{ id: 'ana', nombre: 'Ana', libres: {} }] })[0], /Persona «ana»: «libres» debe ser una lista/);
+  assert.deepEqual(validar({ version: 1, revision: 0, entregables: [] }), [], 'un documento de antes, sin feriados, sigue siendo válido');
 });

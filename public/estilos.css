@@ -602,6 +602,183 @@ button.enlace:hover:not(:disabled) { background: transparent; filter: brightness
   color: var(--tinta-2);
 }
 
+/* --- Gantt ----------------------------------------------------------------- */
+
+/* Como el mapa: arriba su barra, debajo la cuadrícula, que se desplaza en los
+   dos sentidos con la cabecera del tiempo fija arriba y los nombres a la izquierda. */
+.vista-gantt { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+@media (max-width: 1439px) {
+  .vista-gantt { min-height: auto; }
+}
+.gantt-herramientas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.gantt-herramientas .leyenda { margin-left: 6px; }
+.gantt-recorte { color: var(--aviso); font-size: 12.5px; }
+.gantt-cuerpo { position: relative; flex: 1; min-height: 320px; }
+.gantt-marco {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  border: 1px solid var(--linea);
+  border-radius: var(--radio);
+  background: var(--superficie);
+}
+.gantt-lienzo { position: relative; min-height: 100%; }
+
+/* Cabecera: la esquina con el título de la columna y el tiempo en tres franjas:
+   meses (o años), días (o semanas, o meses) y las marcas de hoy y de los repasos. */
+.gantt-cabecera { position: sticky; top: 0; z-index: 4; display: flex; height: 62px; background: var(--superficie); border-bottom: 1px solid var(--linea-fuerte); }
+.gantt-esquina {
+  position: sticky;
+  left: 0;
+  z-index: 5;
+  flex: none;
+  width: 300px;
+  display: flex;
+  align-items: flex-end;
+  padding: 0 12px 8px;
+  background: var(--superficie);
+  border-right: 1px solid var(--linea);
+  color: var(--tinta-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+.gantt-escala { position: relative; flex: none; overflow: hidden; }
+.gantt-cab-arriba, .gantt-cab-abajo { position: absolute; overflow: hidden; border-left: 1px solid var(--linea); color: var(--tinta-2); font-size: 12px; line-height: 20px; white-space: nowrap; }
+.gantt-cab-arriba { top: 0; height: 21px; padding-left: 6px; font-weight: 600; }
+.gantt-cab-abajo { top: 21px; height: 20px; border-top: 1px solid var(--linea); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.gantt-cab-abajo > span { display: block; padding-left: 4px; }
+.escala-dias .gantt-cab-abajo > span { padding: 0; text-align: center; }
+.gantt-cab-abajo.fin-de-semana { background: var(--superficie-2); opacity: 0.8; }
+.gantt-cab-linea { position: absolute; top: 42px; bottom: 0; width: 0; }
+.gantt-cab-linea.hoy { border-left: 2px solid var(--tinta); margin-left: -1px; }
+.gantt-cab-linea.corte { border-left: 1.5px dotted var(--tinta-2); }
+.gantt-marca-hoy, .gantt-marca-corte { position: absolute; top: 43px; padding: 0 6px; border-radius: 4px; font-size: 11.5px; line-height: 16px; white-space: nowrap; }
+.gantt-marca-hoy { background: var(--tinta); color: var(--superficie); font-weight: 600; }
+.gantt-marca-corte { padding: 0 3px; color: var(--tinta-2); }
+
+/* Filas. Alto fijo (36px, ver ALTO_DE_FILA en vista-gantt.js): el fondo se dibuja con esa medida. */
+.gantt-filas { position: relative; }
+.gantt-fondo { position: absolute; left: 300px; top: 0; pointer-events: none; }
+.gantt-fondo .finde { fill: var(--superficie-2); }
+.gantt-fondo .feriado { fill: color-mix(in srgb, var(--tinta-2) 22%, transparent); }
+.gantt-fondo .libre { fill: color-mix(in srgb, var(--dependencia) 16%, transparent); }
+.gantt-fondo line { stroke-width: 1; }
+.gantt-fondo .mes { stroke: var(--linea-fuerte); stroke-opacity: 0.7; }
+.gantt-fondo .semana { stroke: var(--linea); stroke-opacity: 0.7; }
+.gantt-fondo .hoy { stroke: var(--tinta); stroke-width: 2; }
+.gantt-fondo .corte { stroke: var(--tinta-2); stroke-width: 1.5; stroke-dasharray: 1.5 3; }
+
+.gantt-fila { position: relative; display: flex; height: 36px; border-bottom: 1px solid color-mix(in srgb, var(--linea) 70%, transparent); cursor: pointer; }
+.gantt-fila.raiz { border-top: 2px solid var(--linea-fuerte); }
+/* La barra entre grupos de raíces de Gestión, aquí una línea más marcada. */
+.gantt-fila.separador { border-top: 2px solid var(--tinta-2); }
+.gantt-fila:hover .gantt-pista { background: color-mix(in srgb, var(--tinta) 4%, transparent); }
+.gantt-fila.seleccionada .gantt-pista { background: color-mix(in srgb, var(--acento) 10%, transparent); }
+.gantt-fila.contexto > * > * { opacity: 0.5; }
+.gantt-fila.grupo { cursor: default; border-top: 2px solid var(--linea-fuerte); }
+.gantt-fila.grupo:first-child { border-top: 0; }
+.gantt-fila.grupo .gantt-nombre { background: var(--superficie-2); }
+.gantt-fila.grupo .gantt-titulo { font-weight: 700; }
+.gantt-fila.grupo:hover .gantt-pista { background: transparent; }
+
+.gantt-nombre {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  flex: none;
+  width: 300px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px 0 calc(6px + var(--nivel, 0) * 16px);
+  border-right: 1px solid var(--linea);
+  background: var(--superficie);
+  overflow: hidden;
+}
+.gantt-fila.seleccionada .gantt-nombre { background: var(--acento-suave); box-shadow: inset 3px 0 0 var(--acento); }
+.gantt-nombre:focus-visible { outline-offset: -2px; }
+.gantt-nombre .alternar { width: 18px; height: 22px; font-size: 15px; }
+.gantt-textos { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.gantt-titulo, .gantt-debajo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gantt-titulo { font-size: 13.5px; line-height: 17px; }
+.gantt-fila.raiz .gantt-titulo { font-weight: 700; }
+.gantt-fila.rama .gantt-titulo { font-weight: 600; }
+.gantt-debajo { color: var(--tinta-2); font-size: 11.5px; line-height: 14px; }
+.gantt-pista { position: relative; flex: none; overflow: hidden; }
+
+/* Piezas de una fila. Todas a media altura: la barra de una hoja mide 14px. */
+.gantt-barra, .gantt-rama, .gantt-exceso, .gantt-espera, .gantt-incognita, .gantt-rombo, .gantt-bandera, .gantt-etiqueta, .gantt-sigue { position: absolute; }
+.gantt-barra { top: 10px; height: 14px; border-radius: 3px; }
+.gantt-barra.definida { background: var(--acento); }
+.gantt-barra.estimada,
+.gantt-rama.estimada {
+  border: 1px dashed var(--tinta-2);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--tinta-2) 38%, transparent) 0 3px, transparent 3px 7px);
+}
+/* La rama, más fina y oscura: resume lo que cuelga de ella. */
+.gantt-rama { top: 14px; height: 6px; border-radius: 1px; background: var(--tinta-2); }
+.gantt-rama.estimada { border-radius: 0 2px 2px 0; }
+.gantt-incognita {
+  top: 9px;
+  width: 18px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px dotted var(--tinta-2);
+  border-radius: 3px;
+  background: var(--superficie);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+/* Lo que no cuadra, en rojo: lo que se pasa de su fecha o de su tamaño, y en «Por persona» lo que se cruza. */
+.gantt-exceso {
+  top: 10px;
+  height: 14px;
+  border: 1.5px solid var(--alta);
+  border-radius: 2px;
+  background: repeating-linear-gradient(45deg, var(--alta) 0 2px, color-mix(in srgb, var(--alta) 18%, var(--superficie)) 2px 6px);
+}
+.gantt-espera { top: 16px; height: 0; border-top: 1.5px dashed var(--alta); }
+.gantt-bandera { top: 5px; width: 10px; height: 24px; margin-left: -1px; border-left: 2px solid var(--alta); }
+.gantt-bandera::after { content: ""; position: absolute; left: 0; top: 0; border-left: 8px solid var(--alta); border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
+.gantt-rombo { top: 11px; width: 11px; height: 11px; margin-left: -5.5px; border: 1.5px solid var(--superficie); background: var(--tinta); transform: rotate(45deg); }
+.gantt-etiqueta { top: 9px; display: flex; gap: 8px; color: var(--tinta-2); font-size: 12px; line-height: 16px; white-space: nowrap; pointer-events: none; }
+.gantt-etiqueta.delante { transform: translateX(-100%); }
+.gantt-aviso { color: var(--alta); font-weight: 600; }
+.gantt-sigue { top: 9px; right: 4px; padding: 0 5px; border-radius: 4px; background: var(--superficie-2); color: var(--tinta-2); font-size: 12px; line-height: 16px; white-space: nowrap; }
+
+/* El globo: aparece en seguida, al pasar, al tocar o con el foco en un nombre. */
+.gantt-globo {
+  position: fixed;
+  z-index: 20;
+  max-width: 380px;
+  padding: 8px 11px;
+  border: 1px solid var(--linea-fuerte);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  color: var(--tinta);
+  box-shadow: var(--sombra);
+  font-size: 12.5px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+.gantt-globo-titulo { display: block; margin-bottom: 3px; font-size: 13px; }
+.gantt-globo p { margin: 2px 0 0; color: var(--tinta-2); }
+.gantt-globo p:first-of-type { color: var(--tinta); font-variant-numeric: tabular-nums; }
+.gantt-globo p.alerta { color: var(--alta); font-weight: 600; }
+
+/* Muestras para las leyendas (la de la vista y la de la Ayuda). */
+.gantt-muestra { position: static; display: inline-block; width: 30px; height: 12px; }
+.gantt-muestra.gantt-barra { position: static; }
+.gantt-muestra-incognita { position: static; width: 18px; height: 15px; font-size: 11px; }
+.gantt-muestra-rama { display: inline-flex; align-items: center; }
+.gantt-muestra-rama .gantt-rama { position: static; display: inline-block; width: 18px; }
+.gantt-muestra-rama .gantt-rama.estimada { width: 16px; height: 8px; }
+.gantt-muestra-rombo { position: static; display: inline-block; margin: 0 3px; }
+.gantt-muestra-hoy { display: inline-block; width: 2px; height: 16px; background: var(--tinta); }
+
 /* --- Avisos breves y diálogo ----------------------------------------------- */
 
 .tostada {
@@ -657,6 +834,22 @@ button:is(.tag-color, .paleta-color), button:is(.tag-color, .paleta-color):hover
 .tags .tag-nombre { flex: 0 1 220px; font-weight: 600; }
 .tag-uso { flex: 1; min-width: 0; color: var(--tinta-2); font-size: 12.5px; }
 .tag-nuevo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+/* Diálogo del calendario: como el de personas, con una lista de días por sección y debajo los campos para agregar. */
+.dialogo-calendario { width: min(560px, 92vw); max-width: none; }
+.dialogo .calendario-seccion { display: flex; align-items: center; gap: 6px; margin: 16px 0 6px; font-size: 13.5px; }
+.dialogo .calendario-seccion:first-of-type { margin-top: 4px; }
+.dialogo-calendario .selector { width: auto; border-color: var(--linea-fuerte); background: var(--superficie); }
+.calendario-seccion .selector { font-weight: 600; }
+.rangos { list-style: none; margin: 0 0 8px; padding: 0; max-height: 26vh; overflow: auto; border-top: 1px solid var(--linea); }
+.rangos li { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--linea); }
+.rangos .rango-texto { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
+.rangos li.pasado .rango-texto { color: var(--tinta-2); opacity: 0.6; }
+.rangos .rangos-vacio { padding: 8px 0; color: var(--tinta-2); }
+.rango-nuevo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 4px; }
+.rango-campo { display: inline-flex; align-items: center; gap: 5px; color: var(--tinta-2); font-size: 12.5px; }
+.rango-campo input { padding: 3px 6px; border: 1px solid var(--linea-fuerte); border-radius: 5px; background: var(--superficie); color: var(--tinta); font-size: 13.5px; }
+.dialogo .calendario-sin-personas { margin: 0 0 4px; }
+.dialogo-calendario .dialogo-error { margin-top: 12px; }
 /* Diálogo de la nota: el campo para escribir y, al lado, cómo queda. */
 .dialogo-nota { width: min(1040px, 94vw); max-width: none; }
 .nota-cuerpo { display: flex; flex-direction: column; height: min(640px, 76vh); }
@@ -716,7 +909,8 @@ button:is(.tag-color, .paleta-color), button:is(.tag-color, .paleta-color):hover
 .dialogo .dialogo-error { margin: 0 0 12px; padding: 6px 10px; border-radius: 6px; color: var(--aviso); background: var(--aviso-suave); font-weight: 600; }
 
 /* Diálogo de Ayuda: las secciones a la izquierda y la elegida a la derecha; en pantallas estrechas, una debajo de otra. */
-.dialogo-ayuda { width: min(920px, 94vw); max-width: none; }
+/* Solo el diálogo: el párrafo de ayuda de Personas, Tags y Calendario lleva la misma clase. */
+dialog.dialogo-ayuda { width: min(920px, 94vw); max-width: none; }
 .ayuda-cuerpo { display: flex; flex-direction: column; height: min(660px, 84vh); }
 .ayuda-columnas { flex: 1; min-height: 0; display: grid; grid-template-columns: 190px 1fr; gap: 18px; margin-bottom: 14px; }
 .ayuda-indice { overflow: auto; padding-right: 10px; border-right: 1px solid var(--linea); }

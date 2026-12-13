@@ -14,6 +14,7 @@
     <div class="segmento" id="vistas" role="group" aria-label="Vista">
       <button type="button" data-vista="gestion">Gestión</button>
       <button type="button" data-vista="mapa">Mapa</button>
+      <button type="button" data-vista="gantt">Gantt</button>
     </div>
     <div class="segmento" id="filtros" role="group" aria-label="Filtro">
       <button type="button" data-filtro="todos">Todos</button>
@@ -33,6 +34,7 @@
     <div id="menu-mas" class="menu" popover role="menu" aria-label="Más">
       <button type="button" role="menuitem" id="abrir-personas" title="Agregar, renombrar o eliminar personas">Personas</button>
       <button type="button" role="menuitem" id="abrir-tags" title="Crear tags con nombre y color, cambiarlos o eliminarlos">Tags</button>
+      <button type="button" role="menuitem" id="abrir-calendario" title="Feriados y días libres de cada persona">Calendario</button>
       <button type="button" role="menuitem" id="exportar" title="Descargar todo el árbol en Markdown">Exportar</button>
       <hr class="menu-separador">
       <button type="button" role="menuitem" id="abrir-ayuda" title="Qué hace cada cosa y cómo se usa">Ayuda</button>
@@ -44,12 +46,13 @@
 
   <section id="resumen" class="resumen" aria-label="Resumen general"></section>
 
-  <!-- El detalle va fuera de las vistas: es el mismo panel en Gestión y en el Mapa. -->
+  <!-- El detalle va fuera de las vistas: es el mismo panel en Gestión, el Mapa y el Gantt. -->
   <main>
     <section id="vista-gestion" class="vista-gestion" aria-label="Gestión">
       <div id="tabla" class="tabla-marco"></div>
     </section>
     <section id="vista-mapa" class="vista-mapa" aria-label="Mapa" hidden></section>
+    <section id="vista-gantt" class="vista-gantt" aria-label="Gantt" hidden></section>
     <aside id="detalle" class="detalle" aria-label="Detalle del entregable"></aside>
     <button type="button" id="mostrar-detalle" class="mostrar-detalle" title="Mostrar el detalle" aria-label="Mostrar el detalle" aria-controls="detalle" aria-expanded="false" data-foco="mostrar-detalle" hidden><span class="flecha" aria-hidden="true">«</span><span class="texto" aria-hidden="true">Detalle</span></button>
   </main>
@@ -73,6 +76,10 @@
 
   <dialog id="dialogo-tags" class="dialogo dialogo-tags" aria-label="Tags">
     <div id="tags-cuerpo"></div>
+  </dialog>
+
+  <dialog id="dialogo-calendario" class="dialogo dialogo-calendario" aria-label="Calendario">
+    <div id="calendario-cuerpo"></div>
   </dialog>
 
   <dialog id="dialogo-repaso" class="dialogo dialogo-repaso" aria-label="Repaso">

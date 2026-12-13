@@ -12,12 +12,16 @@
 import { ETIQUETA_DE_HORA, HORAS, componerFecha, momentoLocal } from '/lib/fechas.js';
 import { TOPE_DE_PASOS } from '/lib/historial.js';
 import { partesDeLinea } from '/lib/notas.js';
-import { CRITICIDAD_RAIZ_NUEVA, DEFINICION_CRITICIDAD, DEFINICION_URGENCIA, ETIQUETAS } from '/lib/reglas.js';
+import { CRITICIDAD_RAIZ_NUEVA, DEFINICION_CRITICIDAD, DEFINICION_URGENCIA, ETIQUETAS, ETIQUETA_DE_TAMANO, TAMANOS } from '/lib/reglas.js';
 import { PALETA } from '/lib/tags.js';
 import { h, pintarEn } from './dom.js';
 import { chipsDePersonas, fechaQueMostrar, lineaDeFecha, notaConFormato, pastillaDeCriticidad } from './piezas.js';
+import { piezaDeLeyenda } from './vista-gantt.js';
 
 const HORAS_DE_FECHA = HORAS.map((hora) => ETIQUETA_DE_HORA[hora]).join(', ').replace(/, ([^,]*)$/, ' o $1');
+
+/** "Mínimo (≈ 1 semana) a Grande (≈ 10 meses)": el menor y el mayor de los tamaños. */
+const TAMANOS_DE_AYUDA = [Object.keys(TAMANOS)[0], Object.keys(TAMANOS).at(-1)].map((tamano) => ETIQUETA_DE_TAMANO[tamano]).join(' a ');
 
 // ---------------------------------------------------------------------------
 // Contenido
@@ -55,13 +59,43 @@ Arriba de todo, el resumen: días confirmados, hojas no definidas y ramas con el
       `- **Gestión** es donde se trabaja: una tabla-árbol en la que se crea, se ordena y se edita.
 - **Mapa** dibuja el mismo árbol de izquierda a derecha, con las dependencias como flechas: A → B quiere decir que B espera a A. Sirve para ver el conjunto y qué bloquea a qué. Las tarjetas no se editan ni se mueven: lo seleccionado se edita en el detalle.
 
-El **detalle** del entregable seleccionado va a la derecha (debajo, si la ventana es estrecha) y es el mismo en las dos vistas. Arriba, lo que más se consulta: personas, tag, descripción, dependencias y padre. El resto está en el plegable «Estado, criticidad, urgencia, días y fecha».
+El **detalle** del entregable seleccionado va a la derecha (debajo, si la ventana es estrecha) y es el mismo en todas las vistas, también en el Gantt. Arriba, lo que más se consulta: personas, tag, descripción, dependencias y padre. El resto está en el plegable «Estado, criticidad, urgencia, días y fechas».
 
 Para que no distraiga, **»** en su cabecera lo esconde y la tabla o el mapa ocupan todo el ancho; la pestaña **« Detalle** del borde lo vuelve a mostrar. Se recuerda al recargar.
 
 En el Mapa, un clic en una tarjeta la selecciona y muestra su detalle; un clic en el fondo quita la selección. Un **doble clic**, o «Ver en Gestión» en el detalle, lleva al entregable en Gestión. Se arrastra para moverse, **Ctrl + rueda** acerca o aleja, y «Ver todo» lo encuadra entero.
 
-Las dos vistas comparten el resumen y lo que decide qué se ve. Cada una recuerda sus ramas plegadas.`,
+Las vistas comparten el resumen y lo que decide qué se ve. Gestión y el Gantt comparten las ramas plegadas; el Mapa recuerda las suyas.`,
+    ],
+  },
+  {
+    id: 'gantt',
+    titulo: 'Gantt',
+    bloques: [
+      `El **Gantt** pone en el tiempo lo pendiente: cuándo empezaría y terminaría cada cosa, desde hoy. Es de **solo lectura**: un clic en una fila la selecciona y muestra su detalle, donde se corrigen sus días, su inicio o su tamaño, y el Gantt se pone al día solo. No se arrastra nada.
+
+Cuenta igual que la **duración**: en cada nivel, lo paralelizable arranca a la vez al principio y lo demás hace fila detrás de lo paralelo más largo, uno tras otro en el orden del árbol. Las raíces también hacen fila entre sí, salvo las marcadas como paralelizables. Lo que espera a algo empieza cuando ese algo termina, y nada empieza antes de su **Inicio** ni del de sus ancestros. Cada hoja avanza con los feriados y los días libres de sus personas.`,
+      {
+        leyenda: [
+          ['gantt-definida', 'Hoja con días: dura lo que le falta.'],
+          ['gantt-estimada', 'Hoja sin días, dibujada con su **tamaño**. Es una idea a ojo para ver el conjunto: no es una fecha ni promete nada.'],
+          ['gantt-sin-definir', 'Hoja sin días ni tamaño: no se sabe cuánto dura. Se marca donde empezaría.'],
+          ['gantt-rama', 'Rama: de lo primero a lo último que cuelga de ella. Si le falta definir algo y tiene tamaño, se alarga hasta él (lo rayado), y lo que la espera empieza después.'],
+          ['gantt-rombo', 'Fecha tentativa.'],
+          ['gantt-descuadre', 'Lo que no cuadra, en rojo.'],
+        ],
+      },
+      `Los **descuadres** llevan una etiqueta roja junto a la barra:
+
+- **Pasa de su fecha**: termina después de su fecha tentativa.
+- **No cabe en su tamaño**: lo que cuelga de una rama termina después de lo que dice su tamaño.
+- **Empieza tarde**: tiene Inicio propio, pero arranca otro día más tarde porque hace fila, espera a algo o manda un inicio de arriba. Una bandera marca su inicio.
+
+**Por persona** junta las hojas de cada una (las que no tienen a nadie, al final), por orden de inicio, con sus días libres sombreados. Un **cruce** es una persona en dos hojas que se pisan; solo cuenta entre hojas con días. Se resuelve haciendo que una espere a la otra (en «Depende de») o poniéndole un Inicio.
+
+- **Escala**: Días, Semanas o Meses. La escala y el modo se recuerdan.
+- **Al pasar el ratón**, al tocar o con el foco en un nombre, un globo dice exactamente cuándo: las fechas, los días hábiles, las personas, por qué empieza ahí y lo que no cuadra. También dicen su fecha la línea de hoy, los cortes de repaso (de puntos), el rombo y los feriados.
+- Las filas son las de Gestión, con sus filtros y su plegado, pero solo lo pendiente. Los filtros solo esconden filas: las fechas se calculan con todo.`,
     ],
   },
   {
@@ -108,7 +142,9 @@ Los botones de una fila (+ hijo, ↑, ↓, ⊘ y ✕) aparecen al pasar el rató
 - **Suma**: lo que les falta a las hojas pendientes de la rama, como «34 d confirmados + 3 hojas no definidas». Lo hecho y lo despriorizado van aparte.
 - **Desglose incompleto**: a la rama le faltan hojas por identificar. Mientras tanto, su duración es «al menos» y su plazo no se puede asegurar.
 - **Paralelizable**: se puede hacer a la vez que lo demás paralelizable. Solo cambia la **duración**: lo que va en fila se suma y, de lo paralelizable, cuenta lo más largo. Una rama marcada se hace entera a la vez que lo demás.
-- **Fecha tentativa**: un día y una hora (${HORAS_DE_FECHA}). No cambia ninguna cuenta: dice si **llega**, comparando lo que necesita (su duración o, si es más larga, la cadena de lo que espera) con los días hábiles que quedan. Un día hábil va de lunes a viernes, de 9am a 6pm; no se cuentan feriados.
+- **Fecha tentativa**: un día y una hora (${HORAS_DE_FECHA}). No cambia ninguna cuenta: dice si **llega**, comparando lo que necesita (su duración o, si es más larga, la cadena de lo que espera) con los días hábiles que quedan. Un día hábil va de lunes a viernes, de 9am a 6pm, sin los feriados del Calendario; los días libres de las personas no se descuentan.
+- **Inicio (no antes de)**: el día a partir del cual se puede empezar. Sin él, el Gantt lo pone en cuanto se pueda. Lo heredan los que cuelgan de él (manda el más tardío). No cambia ninguna cuenta.
+- **Tamaño**: una idea a ojo para lo que falta definir (una hoja sin días o una rama con algo sin definir), de ${TAMANOS_DE_AYUDA}. Solo sirve para dibujarlo en el Gantt: no entra en sumas ni en «llega / no llega». Se ofrece solo mientras falte definir.
 - **Depende de**: lo que tiene que estar hecho antes. Mientras siga pendiente, el entregable y lo que cuelga de él están **bloqueados**.
 - **Hecho**: en una rama cubre todo lo que cuelga. Una rama no queda hecha sola aunque lo estén sus hijos: hay que marcarla.
 - **Despriorizado** (⊘ en la fila): ya no se tiene que hacer. Sigue en su sitio, pero no suma, no bloquea ni cuenta como hecho. En una rama cubre todo lo que cuelga.
@@ -142,6 +178,7 @@ Con un filtro o una búsqueda, lo que coincide se ve con sus ancestros atenuados
 - **Plegar**: ▾ y ▸ en cada rama; el de la cabecera «Entregable» pliega o expande todo.
 - **Personas** (en «Más ▾»): crearlas, renombrarlas y ver cuánto tiene cada una. Se asignan en el detalle y no pasan a lo que cuelga.
 - **Tags** (en «Más ▾»): un nombre y un color. Se elige en el detalle y tiñe la fila y la tarjeta del mapa. Solo dan color: no cuentan ni pasan a los hijos.
+- **Calendario** (en «Más ▾»): los **feriados**, que no se trabajan para nadie, y los **días libres** de cada persona, por días sueltos, rangos o medias jornadas. «Llega / no llega» descuenta los feriados; los días libres solo frenan, en el Gantt, lo asignado a esa persona.
 - **Separador debajo** (en el detalle de una raíz, en el plegable): una barra entre esa raíz y la siguiente, para agrupar raíces. Solo se ve.
 - **Privada** (en el detalle de una raíz, en el plegable): con **Ocultar privadas** puesto, esa raíz y lo que cuelga de ella no se ven ni cuentan en nada, tampoco en lo que se copia o se exporta. Sirve para compartir la pantalla. El conmutador aparece cuando hay alguna.`,
       {
@@ -226,6 +263,14 @@ Con **Ocultar privadas** puesto, ni lo copiado ni lo exportado trae nada privado
           ['Intro o Espacio', 'En una tarjeta: seleccionarla y ver su detalle.'],
         ],
       },
+      {
+        atajos: 'En el Gantt',
+        filas: [
+          ['↑ / ↓', 'En el nombre de una fila: pasar a la de arriba o la de abajo. El globo dice cuándo va.'],
+          ['Intro o Espacio', 'En el nombre de una fila: seleccionarla y ver su detalle.'],
+          ['← / →', 'En el nombre de una rama: plegarla o desplegarla.'],
+        ],
+      },
     ],
   },
   {
@@ -240,7 +285,7 @@ Con **Ocultar privadas** puesto, ni lo copiado ni lo exportado trae nada privado
 - **Para volver a una copia**: detén el programa, pon la copia en lugar del archivo, con el mismo nombre, y arráncalo otra vez.
 - Si el archivo cambia por fuera mientras la página está abierta (desde otra pestaña, o a mano), la página deja de guardar para no pisarlo y pide recargar.
 - Si el archivo está dañado, la página avisa y no lo toca.
-- Lo que es de la pantalla (vista, filtro, plegado, detalle escondido, Ocultar privadas) se recuerda en este navegador, no en el archivo.`,
+- Lo que es de la pantalla (vista, filtro, plegado, detalle escondido, Ocultar privadas, modo y escala del Gantt) se recuerda en este navegador, no en el archivo.`,
     ],
   },
 ];
@@ -277,6 +322,12 @@ const PIEZAS = {
   descripcion: () => h('span', { class: 'marca con-nota' }, '✎'),
   personas: () => chipsDePersonas({ propias: ['ana'], deAbajo: ['luis'] }, NOMBRES_DE_EJEMPLO),
   tag: () => h('span', { class: 'fila con-tag ayuda-fila-con-tag', style: { '--tag': PALETA[2].color } }, 'Maqueta de la portada'),
+  'gantt-definida': () => piezaDeLeyenda('definida'),
+  'gantt-estimada': () => piezaDeLeyenda('estimada'),
+  'gantt-sin-definir': () => piezaDeLeyenda('sin-definir'),
+  'gantt-rama': () => piezaDeLeyenda('rama'),
+  'gantt-rombo': () => piezaDeLeyenda('rombo'),
+  'gantt-descuadre': () => piezaDeLeyenda('descuadre'),
 };
 
 // ---------------------------------------------------------------------------

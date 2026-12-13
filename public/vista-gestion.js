@@ -1,13 +1,13 @@
 // Vista Gestión: tabla-árbol editable y panel de detalle del entregable
-// seleccionado. El detalle es el mismo en las dos vistas: el Mapa lo muestra a
-// su lado (ver `pintarTodo` en app.js).
+// seleccionado. El detalle es el mismo en todas las vistas: el Mapa y el Gantt
+// lo muestran a su lado (ver `pintarTodo` en app.js).
 
-import { candidatosADependencia, candidatosAPadre } from '/lib/arbol.js';
-import { ETIQUETA_DE_HORA, HORAS, HORA_POR_DEFECTO, componerFecha, partesDeFecha } from '/lib/fechas.js';
+import { ancestros, candidatosADependencia, candidatosAPadre } from '/lib/arbol.js';
+import { ETIQUETA_DE_HORA, HORAS, HORA_POR_DEFECTO, componerFecha, formatoDia, partesDeFecha } from '/lib/fechas.js';
 import { hayFiltro, ordenarParaEmpezar } from '/lib/filtros.js';
 import { ordenarPersonas } from '/lib/personas.js';
 import { esRaizPrivada } from '/lib/privado.js';
-import { DEFINICION_CRITICIDAD, DEFINICION_URGENCIA, ETIQUETAS, NIVELES, estimacionDe, pesoNivel } from '/lib/reglas.js';
+import { DEFINICION_CRITICIDAD, DEFINICION_URGENCIA, ETIQUETAS, ETIQUETA_DE_TAMANO, NIVELES, TAMANOS, estimacionDe, pesoNivel } from '/lib/reglas.js';
 import { raicesConBarraEncima } from '/lib/separadores.js';
 import { formatoDias, textoSuma } from '/lib/sumas.js';
 import { ordenarTags } from '/lib/tags.js';
@@ -562,6 +562,83 @@ function campoDeFecha(id, { estado, acciones }) {
   );
 }
 
+/**
+ * El inicio que le viene de arriba: el más tardío de sus ancestros, como
+ * `{dia, de}`, o null si ninguno tiene. A igualdad, el del más cercano. Es la
+ * misma regla que usa el Gantt (ver `programar` en lib/gantt.js).
+ */
+function inicioHeredado(indice, id) {
+  let heredado = null;
+  for (const ancestro of ancestros(indice, id)) {
+    const { inicio } = indice.porId.get(ancestro);
+    if (inicio && (!heredado || inicio > heredado.dia)) heredado = { dia: inicio, de: ancestro };
+  }
+  return heredado;
+}
+
+/** El inicio («no antes de»): un día que se puede quitar. Dice si le viene uno más tardío de un ancestro, como la criticidad heredada. */
+function campoDeInicio(id, { estado, acciones }) {
+  const { indice, porId } = estado.derivados;
+  const { inicio } = indice.porId.get(id);
+  const heredado = inicioHeredado(indice, id);
+  const dia = (d) => formatoDia(`${d}T09:00`, Number(estado.ahora.slice(0, 4)));
+  // Solo a una rama le cuelga algo que lo herede.
+  const loHeredan = porId.get(id).esHoja ? '' : ' Lo heredan los que cuelgan de él.';
+  let ayuda;
+  if (heredado && (!inicio || heredado.dia > inicio)) {
+    const de = `«${nombreDe(indice.porId.get(heredado.de))}»`;
+    ayuda = inicio
+      ? `El propio es anterior, así que manda el heredado de ${de}: no antes del ${dia(heredado.dia)}.`
+      : `Heredado de ${de}: no antes del ${dia(heredado.dia)}.`;
+  } else {
+    ayuda = inicio ? `No empieza antes de las 9am de ese día.${loHeredan}` : `Sin definir: el Gantt lo pone en cuanto se pueda.${loHeredan}`;
+  }
+  return campo(
+    'Inicio (no antes de)',
+    h(
+      'div',
+      { class: 'fecha-campos' },
+      h('input', {
+        class: 'fecha-dia',
+        type: 'date',
+        value: inicio ?? '',
+        'aria-label': 'Inicio (no antes de)',
+        dataset: { foco: `detalle:${id}:inicio` },
+        onchange: (evento) => acciones.actualizar(id, { inicio: evento.target.value || null }),
+      }),
+      inicio && h('button', { type: 'button', class: 'boton-fila', title: 'Quitar el inicio', 'aria-label': 'Quitar el inicio', onclick: () => acciones.actualizar(id, { inicio: null }) }, '✕'),
+    ),
+    ayuda,
+  );
+}
+
+/**
+ * El tamaño a ojo. Solo se ofrece cuando el Gantt lo usa: en lo pendiente que
+ * falta definir (una hoja sin días, una rama con algo sin definir o con el
+ * desglose incompleto). Con todo definido no cuenta, y no se muestra.
+ */
+function campoDeTamano(id, { estado, acciones }) {
+  const { indice, porId } = estado.derivados;
+  const info = porId.get(id);
+  if (!info.pendiente || (info.suma.noDefinidas === 0 && info.suma.incompletas === 0)) return null;
+  const { tamano } = indice.porId.get(id);
+  return campo(
+    'Tamaño',
+    h(
+      'select',
+      {
+        class: 'selector',
+        'aria-label': 'Tamaño',
+        dataset: { foco: `detalle:${id}:tamano` },
+        onchange: (evento) => acciones.actualizar(id, { tamano: evento.target.value || null }),
+      },
+      h('option', { value: '', selected: !tamano }, 'Sin tamaño'),
+      Object.keys(TAMANOS).map((opcion) => h('option', { value: opcion, selected: opcion === tamano }, ETIQUETA_DE_TAMANO[opcion])),
+    ),
+    `A ojo, ${info.esHoja ? 'mientras no tenga días' : 'lo que durará la rama mientras le falte definir algo'}: solo lo dibuja el Gantt. No entra en sumas ni en «llega / no llega».`,
+  );
+}
+
 /** La nota, que en la página se llama «Descripción», como queda con su formato. Se escribe en un diálogo aparte, donde cabe una larga. */
 function campoDeNota(id, { estado, acciones }) {
   const { nota } = estado.derivados.indice.porId.get(id);
@@ -722,20 +799,20 @@ function botonDeEsconder(acciones) {
 }
 
 /**
- * El panel de detalle del entregable seleccionado, en Gestión y en el Mapa.
- * Si se ve o no lo decide app.js; aquí solo cambia, según la vista, qué se
- * pinta sin selección y el enlace «Ver en Gestión», que solo tiene sentido en el Mapa.
+ * El panel de detalle del entregable seleccionado, en Gestión, el Mapa y el
+ * Gantt. Si se ve o no lo decide app.js; aquí solo cambia, según la vista, qué
+ * se pinta sin selección y el enlace «Ver en Gestión», que solo tiene sentido fuera de Gestión.
  */
 export function pintarDetalle(detalle, contexto) {
   const { estado, acciones } = contexto;
   const { indice, porId } = estado.derivados;
   const id = estado.seleccion;
-  const enMapa = estado.ui.vista === 'mapa';
+  const fueraDeGestion = estado.ui.vista !== 'gestion';
   if (!id || !indice.porId.has(id)) {
-    // En el Mapa, sin selección no hay panel: no se pinta nada.
+    // En el Mapa y en el Gantt, sin selección no hay panel: no se pinta nada.
     pintarEn(
       detalle,
-      !enMapa && [
+      !fueraDeGestion && [
         h('div', { class: 'detalle-cabecera solo-boton' }, botonDeEsconder(acciones)),
         h('p', { class: 'vacio' }, 'Selecciona un entregable para ver sus personas, su tag, su descripción, sus dependencias y moverlo a otro padre.'),
       ],
@@ -768,7 +845,7 @@ export function pintarDetalle(detalle, contexto) {
           { type: 'button', class: 'enlace copiar-resumen', title: 'Copia un resumen en texto de este entregable y de sus hijos directos, para compartirlo por chat o por correo', onclick: () => acciones.copiarResumen(id) },
           'Copiar resumen',
         ),
-        enMapa && h('button', { type: 'button', class: 'enlace ver-en-gestion', title: 'Ir a este entregable en la tabla de Gestión', onclick: () => acciones.irAGestion(id) }, 'Ver en Gestión'),
+        fueraDeGestion && h('button', { type: 'button', class: 'enlace ver-en-gestion', title: 'Ir a este entregable en la tabla de Gestión', onclick: () => acciones.irAGestion(id) }, 'Ver en Gestión'),
       ),
       botonDeEsconder(acciones),
     ),
@@ -844,7 +921,7 @@ export function pintarDetalle(detalle, contexto) {
         open: estado.ui.detalleAbierto,
         ontoggle: (evento) => acciones.abrirDetalle(evento.target.open),
       },
-      h('summary', 'Estado, criticidad, urgencia, días y fecha'),
+      h('summary', 'Estado, criticidad, urgencia, días y fechas'),
       h(
         'label',
         { class: 'campo-en-linea' },
@@ -886,12 +963,14 @@ export function pintarDetalle(detalle, contexto) {
       // La duración tiene su propio campo justo debajo.
       !info.esHoja && campo('Suma de lo que cuelga', h('div', { class: 'celda-suma' }, c.suma({ conDuracion: false }), c.incompleto())),
       campoDeDuracion(id, contexto),
+      campoDeTamano(id, contexto),
       h(
         'div',
         { class: 'campo' },
         h('label', { class: 'campo-en-linea junto-a-su-ayuda' }, c.paralelizable(), 'Paralelizable'),
         h('p', { class: 'ayuda' }, QUE_ES_PARALELIZABLE[info.esHoja ? 'hoja' : 'rama'], info.pendiente && e.paralelizable && !info.enParalelo && h('strong', ` ${PARALELIZABLE_EN_FILA}`)),
       ),
+      campoDeInicio(id, contexto),
       campoDeFecha(id, contexto),
       campoDeCamino(id, contexto),
     ),

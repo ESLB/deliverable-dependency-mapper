@@ -1,12 +1,13 @@
-// Estado de la página, carga y guardado, y la barra superior. Las dos vistas
+// Estado de la página, carga y guardado, y la barra superior. Las vistas
 // reciben el estado y un conjunto de acciones; ninguna toca los datos por su cuenta.
 
 import { actualizar, agregarDependencia, ancestros, cambiarPadre, crear, crearDetrasDe, descendientes, eliminar, indexar, meterUnNivel, mover, nuevoId, quitarDependencia, sacarUnNivel } from '/lib/arbol.js';
+import { agregarFeriado, calendarioDe, quitarFeriado } from '/lib/calendario.js';
 import { FILTROS, filtrar, hayFiltro } from '/lib/filtros.js';
 import { momentoLocal } from '/lib/fechas.js';
 import { anotarCambio, cerrarGrupo, deshacer, historialVacio, primeroQueReaparece, rehacer } from '/lib/historial.js';
 import { exportarMarkdown } from '/lib/markdown.js';
-import { agregarPersona, asignar, desasignar, eliminarPersona, ordenarPersonas, renombrarPersona, solapesDePersonas } from '/lib/personas.js';
+import { agregarDiaLibre, agregarPersona, asignar, desasignar, eliminarPersona, ordenarPersonas, quitarDiaLibre, renombrarPersona, solapesDePersonas } from '/lib/personas.js';
 import { plazosDe } from '/lib/plazo.js';
 import { documentoSinPrivados, esRaizPrivada, idsPrivados } from '/lib/privado.js';
 import { anotarDias, anotarRepaso, darPorRevisado, hojasPorRepasar } from '/lib/repaso.js';
@@ -17,15 +18,17 @@ import { agregarTag, cambiarTag, eliminarTag, ponerTag } from '/lib/tags.js';
 import { h, pintarEn } from './dom.js';
 import { nombreDe } from './piezas.js';
 import { pintarDetalle, pintarTabla } from './vista-gestion.js';
+import { ESCALAS_DEL_GANTT, MODOS_DEL_GANTT, crearGantt } from './vista-gantt.js';
 import { crearMapa } from './vista-mapa.js';
 import { pintarNota } from './vista-nota.js';
 import { limpiarErrorDePersonas, pintarPersonas } from './vista-personas.js';
 import { pintarRepaso } from './vista-repaso.js';
 import { pintarTags, reiniciarDialogoDeTags } from './vista-tags.js';
 import { pintarAyuda } from './vista-ayuda.js';
+import { pintarCalendario, reiniciarDialogoDeCalendario } from './vista-calendario.js';
 
 const CLAVE_UI = 'entregables.ui.v1';
-const VISTAS = ['gestion', 'mapa'];
+const VISTAS = ['gestion', 'mapa', 'gantt'];
 const ESPERA_DE_GUARDADO = 400;
 const ESPERA_DE_REINTENTO = 3000;
 
@@ -94,8 +97,9 @@ let recienCreado = null;
 function cargarUi() {
   // `busqueda` y `persona` no se guardan: al recargar se empieza sin buscar y viendo a todas las personas.
   // `detalleAbierto`: si en el detalle está abierto el plegable con el estado, la criticidad, los días y la fecha.
-  // `detalleEscondido`: si el panel de detalle está escondido tras su pestaña, en las dos vistas.
-  const ui = { vista: 'gestion', filtro: 'todos', busqueda: '', persona: '', soloPendientes: false, ocultarPrivadas: false, detalleAbierto: false, detalleEscondido: false, colapsadosGestion: new Set(), colapsadosMapa: new Set() };
+  // `detalleEscondido`: si el panel de detalle está escondido tras su pestaña, en todas las vistas.
+  // `modoGantt` y `escalaGantt`: cómo agrupa el Gantt sus filas y cuánto tiempo cabe en la pantalla.
+  const ui = { vista: 'gestion', filtro: 'todos', busqueda: '', persona: '', soloPendientes: false, ocultarPrivadas: false, detalleAbierto: false, detalleEscondido: false, colapsadosGestion: new Set(), colapsadosMapa: new Set(), modoGantt: 'entregable', escalaGantt: 'semanas' };
   try {
     const guardada = JSON.parse(localStorage.getItem(CLAVE_UI)) ?? {};
     if (VISTAS.includes(guardada.vista)) ui.vista = guardada.vista;
@@ -107,6 +111,8 @@ function cargarUi() {
     ui.detalleEscondido = guardada.detalleEscondido === true;
     ui.colapsadosGestion = new Set(guardada.colapsadosGestion ?? []);
     ui.colapsadosMapa = new Set(guardada.colapsadosMapa ?? []);
+    if (MODOS_DEL_GANTT.includes(guardada.modoGantt)) ui.modoGantt = guardada.modoGantt;
+    if (ESCALAS_DEL_GANTT.includes(guardada.escalaGantt)) ui.escalaGantt = guardada.escalaGantt;
   } catch {
     // Preferencias ilegibles: se empieza con las de fábrica.
   }
@@ -696,9 +702,15 @@ const acciones = {
     guardarUi();
   },
 
+  /** Cambia cómo agrupa el Gantt (`modoGantt`) o su escala (`escalaGantt`). Se recuerda al recargar. */
+  ajustarGantt(cambios) {
+    Object.assign(estado.ui, cambios);
+    programarPintado();
+  },
+
   /**
-   * Esconde el panel de detalle tras su pestaña, o lo vuelve a mostrar, en las
-   * dos vistas. Se recuerda al recargar. El foco pasa al control que hace lo
+   * Esconde el panel de detalle tras su pestaña, o lo vuelve a mostrar, en
+   * todas las vistas. Se recuerda al recargar. El foco pasa al control que hace lo
    * contrario, para seguir con el teclado donde se estaba.
    */
   esconderDetalle(escondido) {
@@ -788,6 +800,22 @@ const acciones = {
 
   cerrarTags: () => $('dialogo-tags').close(),
 
+  // Las cuatro que siguen las usa el diálogo del calendario y, como las de
+  // personas, devuelven null o el mensaje del rechazo para que lo muestre él.
+  // Un rango es {desde, hasta, parte}; ver lib/calendario.js.
+  agregarFeriado: (rango) => intentar((doc) => agregarFeriado(doc, rango)),
+  quitarFeriado: (rango) => intentar((doc) => quitarFeriado(doc, rango)),
+  agregarDiaLibre: (persona, rango) => intentar((doc) => agregarDiaLibre(doc, persona, rango)),
+  quitarDiaLibre: (persona, rango) => intentar((doc) => quitarDiaLibre(doc, persona, rango)),
+
+  abrirCalendario() {
+    reiniciarDialogoDeCalendario();
+    $('dialogo-calendario').showModal();
+    programarPintado();
+  },
+
+  cerrarCalendario: () => $('dialogo-calendario').close(),
+
   /** Abre el diálogo para leer y escribir la nota de un entregable. */
   abrirNota(id) {
     if (estado.bloqueo) return;
@@ -815,7 +843,7 @@ const acciones = {
     if (estado.bloqueo || !estado.doc) return;
     estado.repaso = { ids: hojasPorRepasar(estado.derivados), verHistorial: false };
     estado.ahora = momentoLocal(new Date());
-    estado.plazos = plazosDe(estado.derivados, estado.ahora);
+    estado.plazos = plazosDe(estado.derivados, estado.ahora, calendarioDe(estado.doc));
     pintarRepaso($('repaso-cuerpo'), contexto);
     $('dialogo-repaso').showModal();
     $('repaso-cuerpo').querySelector('input.dias:not(:disabled)')?.focus();
@@ -837,7 +865,7 @@ const acciones = {
   async copiarResumen(id = null) {
     if (!estado.doc) return;
     const ahora = momentoLocal(new Date());
-    const resumen = resumenes(estado.derivados, plazosDe(estado.derivados, ahora), ahora);
+    const resumen = resumenes(estado.derivados, plazosDe(estado.derivados, ahora, calendarioDe(estado.doc)), ahora);
     const copiado = await copiarTexto(id === null ? resumen.general() : resumen.deEntregable(id));
     avisar(copiado ? 'Resumen copiado: pégalo donde quieras compartirlo.' : 'No se pudo copiar el resumen al portapapeles.');
   },
@@ -857,6 +885,7 @@ const acciones = {
 
 const contexto = { estado, acciones };
 const mapa = crearMapa($('vista-mapa'), contexto);
+const gantt = crearGantt($('vista-gantt'), contexto);
 
 let cuadro = null;
 let focoPedido = null;
@@ -924,7 +953,7 @@ function pintar() {
 function pintarTodo() {
   const { ui } = estado;
   estado.ahora = momentoLocal(new Date());
-  estado.plazos = estado.doc ? plazosDe(estado.derivados, estado.ahora) : new Map();
+  estado.plazos = estado.doc ? plazosDe(estado.derivados, estado.ahora, calendarioDe(estado.doc)) : new Map();
   // Un repintado que cambia de sitio una fila le quita el foco a su control; se lo devolvemos al final.
   const conFoco = document.activeElement?.dataset?.foco;
 
@@ -950,17 +979,20 @@ function pintarTodo() {
   // Un bloqueo deja de guardar: no se sigue escribiendo una nota que se perdería, y el aviso queda a la vista.
   for (const id of ['dialogo-nota', 'dialogo-repaso']) if (estado.bloqueo && $(id).open) $(id).close();
   const hayDatos = estado.doc !== null;
-  for (const id of ['resumen', 'vista-gestion', 'vista-mapa', 'detalle', 'mostrar-detalle']) $(id).inert = Boolean(estado.bloqueo);
+  for (const id of ['resumen', 'vista-gestion', 'vista-mapa', 'vista-gantt', 'detalle', 'mostrar-detalle']) $(id).inert = Boolean(estado.bloqueo);
   $('vista-gestion').hidden = !hayDatos || ui.vista !== 'gestion';
   $('vista-mapa').hidden = !hayDatos || ui.vista !== 'mapa';
+  // Un globo del Gantt abierto no debe quedarse flotando sobre otra vista.
+  if (ui.vista !== 'gantt') gantt.ocultarGlobo();
+  $('vista-gantt').hidden = !hayDatos || ui.vista !== 'gantt';
   $('resumen').hidden = !hayDatos;
-  for (const id of ['abrir-repaso', 'abrir-personas', 'abrir-tags', 'exportar', 'crear-raiz']) $(id).disabled = !hayDatos || Boolean(estado.bloqueo);
+  for (const id of ['abrir-repaso', 'abrir-personas', 'abrir-tags', 'abrir-calendario', 'exportar', 'crear-raiz']) $(id).disabled = !hayDatos || Boolean(estado.bloqueo);
 
   // Un control del detalle no puede recibir el foco con el detalle escondido: si se le pide, el detalle se muestra solo.
   if ([focoPedido, focoSinDesplazar].some((clave) => clave?.startsWith('detalle:'))) ui.detalleEscondido = false;
-  // El detalle es el mismo panel en las dos vistas. En Gestión está siempre (sin
-  // selección dice qué hacer); en el Mapa, solo con algo seleccionado, y si no
-  // el mapa ocupa todo. Escondido, queda la pestaña para volver a mostrarlo.
+  // El detalle es el mismo panel en todas las vistas. En Gestión está siempre (sin
+  // selección dice qué hacer); en el Mapa y en el Gantt, solo con algo
+  // seleccionado, y si no la vista ocupa todo. Escondido, queda la pestaña para volver a mostrarlo.
   const haySeleccion = hayDatos && estado.seleccion !== null && estado.derivados.porId.has(estado.seleccion);
   const conDetalle = hayDatos && (ui.vista === 'gestion' || haySeleccion);
   $('detalle').hidden = !conDetalle || ui.detalleEscondido;
@@ -968,13 +1000,15 @@ function pintarTodo() {
   if (!hayDatos) return;
 
   pintarResumen();
-  // El detalle antes que el mapa: lo que ocupa decide el tamaño del mapa, y el
-  // mapa lo mide para dejar la tarjeta seleccionada a la vista.
+  // El detalle antes que el mapa y el Gantt: lo que ocupa decide su tamaño, y
+  // lo miden para dejar lo seleccionado a la vista.
   pintarDetalle($('detalle'), contexto);
   if (ui.vista === 'gestion') pintarTabla($('tabla'), contexto);
-  else mapa.pintar(contexto);
+  else if (ui.vista === 'mapa') mapa.pintar(contexto);
+  else gantt.pintar(contexto);
   if ($('dialogo-personas').open) pintarPersonas($('personas-cuerpo'), contexto);
   if ($('dialogo-tags').open) pintarTags($('tags-cuerpo'), contexto);
+  if ($('dialogo-calendario').open) pintarCalendario($('calendario-cuerpo'), contexto);
   if ($('dialogo-nota').open) pintarNota($('nota-cuerpo'), contexto);
   if ($('dialogo-repaso').open) pintarRepaso($('repaso-cuerpo'), contexto);
   if ($('dialogo-ayuda').open) pintarAyuda($('ayuda-cuerpo'), contexto);
@@ -1148,6 +1182,8 @@ $('filtro-persona').addEventListener('change', (evento) => cambiarUi({ persona: 
 $('abrir-personas').addEventListener('click', acciones.abrirPersonas);
 
 $('abrir-tags').addEventListener('click', acciones.abrirTags);
+
+$('abrir-calendario').addEventListener('click', acciones.abrirCalendario);
 
 $('abrir-repaso').addEventListener('click', acciones.abrirRepaso);
 

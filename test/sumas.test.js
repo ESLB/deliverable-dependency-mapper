@@ -368,7 +368,8 @@ test('ejemplo: duración, plazos y cambios desde el último repaso', async () =>
   const derivados = derivar(doc.entregables);
   assert.deepEqual(derivados.porId.get('web').duracion, { enFila: 3, enParalelo: 6, dias: 9 });
   assert.deepEqual(derivados.porId.get('mudanza').duracion, { enFila: 3, enParalelo: 2, dias: 5 });
-  assert.deepEqual(derivados.resumen.duracion, { enFila: 6, enParalelo: 6, dias: 12 });
+  // Las dos primeras raíces son paralelizables: de ellas cuenta la más larga, y el boletín no tiene días.
+  assert.deepEqual(derivados.resumen.duracion, { enFila: 0, enParalelo: 9, dias: 9 });
   assert.deepEqual(lineaDeRepaso(doc, '2026-12-10T10:00', derivados), {
     fecha: '2026-12-10T10:00',
     faltan: 19,
