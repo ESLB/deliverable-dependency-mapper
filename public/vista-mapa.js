@@ -8,7 +8,7 @@ import { esRaizPrivada } from '/lib/privado.js';
 import { raicesConBarraEncima } from '/lib/separadores.js';
 import { formatoDias, textoSuma } from '/lib/sumas.js';
 import { h, pintarEn, s } from './dom.js';
-import { QUE_ES_PRIVADA, chipDeFecha, chipDeUrgencia, clasesDeCriticidad, duracionQueMostrar, inicialesDePersonas, nombreDe, pastillaDeCriticidad, senalDeFoco, sumaCorta, textoDelFoco } from './piezas.js';
+import { QUE_ES_PRIVADA, chipDeFecha, chipDeUrgencia, clasesDeCriticidad, duracionQueMostrar, inicialesDePersonas, nombreDe, pastillaDeCriticidad, senalDelFoco, sumaCorta, textoDelFoco } from './piezas.js';
 
 // Medidas del dibujo, en píxeles a escala 1. Las de la tarjeta deben coincidir con `.nodo` en estilos.css.
 const ANCHO = 264;
@@ -36,7 +36,7 @@ export function crearMapa(seccion, { acciones }) {
   let camara = { x: MARGEN, y: MARGEN, k: 1 };
   let tamano = { ancho: 0, alto: 0 };
   let encuadrado = false;
-  /** Si el foco estaba puesto al encuadrar: al ponerlo o quitarlo, lo que se ve es otro y se vuelve a encuadrar. */
+  /** El foco activo si estaba puesto al encuadrar, o false: al ponerlo, quitarlo o cambiarlo, lo que se ve es otro y se vuelve a encuadrar. */
   let focoEncuadrado = false;
   /** Entregable bajo el puntero; si no hay, se resalta el seleccionado. */
   let sobre = null;
@@ -284,7 +284,7 @@ export function crearMapa(seccion, { acciones }) {
         'div',
         { class: 'nodo-cabecera' },
         h('div', { class: 'nodo-nombre', title: nombre }, info.hecho && h('span', { class: 'visto' }, '✓ '), nombre),
-        e.enFoco && senalDeFoco(),
+        senalDelFoco(id, estado),
         chipDeFecha(e, estado.plazos.get(id), estado.ahora),
       ),
       h(
@@ -439,9 +439,9 @@ export function crearMapa(seccion, { acciones }) {
     );
 
     // Como al abrir el mapa: a lo ancho, desde arriba a la izquierda. Si el foco
-    // se puso o se quitó mientras se veía otra vista, se encuadra al volver.
-    // Marcar o desmarcar con el foco puesto no mueve el mapa.
-    const foco = estado.ui.focoPuesto;
+    // se puso, se quitó o, puesto, cambió de foco activo mientras se veía otra
+    // vista, se encuadra al volver. Marcar o desmarcar con el foco puesto no mueve el mapa.
+    const foco = estado.ui.focoPuesto && estado.ui.focoActivo;
     if (foco !== focoEncuadrado) encuadrado = false;
     if (!encuadrado) {
       encuadrado = encuadrar('ancho');

@@ -1,10 +1,11 @@
 // Estado de la página, carga y guardado, y la barra superior. Las vistas
 // reciben el estado y un conjunto de acciones; ninguna toca los datos por su cuenta.
 
-import { actualizar, agregarDependencia, ancestros, cambiarPadre, crear, crearDetrasDe, descendientes, duplicar, eliminar, indexar, meterUnNivel, mover, nuevoId, quitarDependencia, quitarMarcas, sacarUnNivel } from '/lib/arbol.js';
+import { actualizar, agregarDependencia, ancestros, cambiarPadre, crear, crearDetrasDe, descendientes, duplicar, eliminar, indexar, meterUnNivel, mover, nuevoId, quitarDependencia, sacarUnNivel } from '/lib/arbol.js';
 import { agregarFeriado, calendarioDe, quitarFeriado } from '/lib/calendario.js';
-import { FILTROS, alcanceDelFoco, filtrar, hayFiltro, marcados } from '/lib/filtros.js';
+import { FILTROS, alcanceDelFoco, dependenciasDelFoco, filtrar, hayFiltro, marcados } from '/lib/filtros.js';
 import { momentoLocal } from '/lib/fechas.js';
+import { agregarFoco, desmarcar, eliminarFoco, marcar, quitarMarcas, renombrarFoco } from '/lib/focos.js';
 import { anotarCambio, cerrarGrupo, deshacer, historialVacio, primeroQueReaparece, rehacer } from '/lib/historial.js';
 import { exportarMarkdown } from '/lib/markdown.js';
 import { agregarDiaLibre, agregarPersona, asignar, desasignar, eliminarPersona, ordenarPersonas, quitarDiaLibre, renombrarPersona, solapesDePersonas } from '/lib/personas.js';
@@ -15,8 +16,9 @@ import { CRITICIDAD_RAIZ_NUEVA } from '/lib/reglas.js';
 import { resumenes } from '/lib/resumen.js';
 import { derivar, formatoDias, pendientesQueCuelgan } from '/lib/sumas.js';
 import { agregarTag, cambiarTag, eliminarTag, ponerTag } from '/lib/tags.js';
+import { esBuscadorSinEscribir } from './buscador.js';
 import { h, pintarEn } from './dom.js';
-import { atajoDeFoco, motivoParaNoReorganizar, nombreDe, plegadoDeTodo } from './piezas.js';
+import { atajoDeFoco, focoActivo, motivoParaNoReorganizar, nombreDe, nombreDelFoco, plegadoDeTodo } from './piezas.js';
 import { pintarDetalle, pintarTabla } from './vista-gestion.js';
 import { ESCALAS_DEL_GANTT, MODOS_DEL_GANTT, crearGantt } from './vista-gantt.js';
 import { crearMapa } from './vista-mapa.js';
@@ -26,6 +28,7 @@ import { pintarRepaso } from './vista-repaso.js';
 import { pintarTags, reiniciarDialogoDeTags } from './vista-tags.js';
 import { pintarAyuda } from './vista-ayuda.js';
 import { pintarCalendario, reiniciarDialogoDeCalendario } from './vista-calendario.js';
+import { limpiarErrorDeFocos, pintarFocos } from './vista-focos.js';
 
 const CLAVE_UI = 'entregables.ui.v1';
 const VISTAS = ['gestion', 'mapa', 'gantt'];
@@ -99,15 +102,18 @@ function cargarUi() {
   // `detalleAbierto`: si en el detalle está abierto el plegable con la criticidad, la urgencia, los días y las fechas.
   // `detalleEscondido`: si el panel de detalle está escondido tras su pestaña, en todas las vistas.
   // `modoGantt` y `escalaGantt`: cómo agrupa el Gantt sus filas y cuánto tiempo cabe en la pantalla.
-  // `focoPuesto`: si se ve solo lo marcado (ver `idsDelFoco`). Las marcas son datos, van en el
+  // `focoActivo`: el id del foco al que va lo que se marca y que se pone con el botón del foco;
+  // si no existe (en un documento nuevo, o tras eliminarlo o deshacer), `recalcular` pone el primero.
+  // `focoPuesto`: si se ve solo lo marcado en él y lo que lo bloquea (ver `filtrar`). Las marcas son datos, van en el
   // archivo; esto se recuerda aquí, a diferencia de la persona: es cómo se está trabajando.
   // Si ya no queda nada marcado lo quita `recalcular`. Un `foco` guardado por una versión
   // anterior (las raíces elegidas) se ignora.
-  const ui = { vista: 'gestion', filtro: 'todos', busqueda: '', persona: '', focoPuesto: false, soloPendientes: false, ocultarPrivadas: false, detalleAbierto: false, detalleEscondido: false, colapsadosGestion: new Set(), colapsadosMapa: new Set(), modoGantt: 'entregable', escalaGantt: 'semanas' };
+  const ui = { vista: 'gestion', filtro: 'todos', busqueda: '', persona: '', focoActivo: null, focoPuesto: false, soloPendientes: false, ocultarPrivadas: false, detalleAbierto: false, detalleEscondido: false, colapsadosGestion: new Set(), colapsadosMapa: new Set(), modoGantt: 'entregable', escalaGantt: 'semanas' };
   try {
     const guardada = JSON.parse(localStorage.getItem(CLAVE_UI)) ?? {};
     if (VISTAS.includes(guardada.vista)) ui.vista = guardada.vista;
     if (FILTROS.includes(guardada.filtro)) ui.filtro = guardada.filtro;
+    if (typeof guardada.focoActivo === 'string') ui.focoActivo = guardada.focoActivo;
     ui.focoPuesto = guardada.focoPuesto === true;
     ui.soloPendientes = guardada.soloPendientes === true;
     // Se recuerda: recargar la página mientras se comparte la pantalla no debe enseñar lo privado.
@@ -175,20 +181,29 @@ function recalcular({ siQuedaFuera = 'deseleccionar' } = {}) {
   if (!estado.nombresDePersonas.has(estado.ui.persona)) estado.ui.persona = '';
   estado.tags = new Map(estado.doc.tags.map((tag) => [tag.id, tag]));
   if (estado.seleccion && !estado.derivados.porId.has(estado.seleccion)) estado.seleccion = null;
+  // El foco activo puede dejar de existir (al eliminarlo, al deshacer su creación): pasa a serlo el primero.
+  const otroActivo = !estado.doc.focos.some((f) => f.id === estado.ui.focoActivo);
+  if (otroActivo) estado.ui.focoActivo = estado.doc.focos[0].id;
   const avisoDeFoco = revisarFoco(siQuedaFuera);
+  if (otroActivo && estado.ui.focoPuesto) desplegarElFoco();
   estado.filtrado = filtrar(estado.derivados, estado.ui);
   if (recienCreado && !estado.derivados.porId.has(recienCreado.id)) recienCreado = null;
   return avisoDeFoco;
 }
 
-const AVISO_SIN_MARCAS = 'Ya no queda nada marcado: se quitó el foco.';
+/** Lo que se dice cuando el foco se quita solo porque el activo no tiene nada marcado a la vista. */
+function avisoSinMarcas() {
+  const donde = nombreDelFoco(estado);
+  return donde === 'foco' ? 'Ya no queda nada marcado: se quitó el foco.' : `En ${donde} no hay nada marcado: se quitó el foco.`;
+}
 const AVISO_FOCO_QUITADO = 'Se quitó el foco para mostrar el entregable.';
 
 /**
  * Que nadie se quede mirando una pantalla sin lo que toca. Con el foco puesto:
  *
- * - Si ya no queda nada marcado a la vista (se desmarcó lo último, o lo
- *   marcado quedó oculto con «Ocultar privadas»), el foco se quita solo.
+ * - Si ya no queda nada marcado a la vista en el foco activo (se desmarcó lo
+ *   último, lo marcado quedó oculto con «Ocultar privadas», o el activo es
+ *   otro, elegido en el menú o porque se eliminó el que lo era), el foco se quita solo.
  * - Si lo seleccionado queda fuera de lo que deja ver el foco: con
  *   'deseleccionar' deja de estar seleccionado (es lo que pasa al desmarcar
  *   algo, que desaparece de la vista a propósito); con 'quitar', el foco se
@@ -200,10 +215,10 @@ const AVISO_FOCO_QUITADO = 'Se quitó el foco para mostrar el entregable.';
  */
 function revisarFoco(siQuedaFuera) {
   if (!estado.ui.focoPuesto) return null;
-  const alcance = alcanceDelFoco(estado.derivados.indice);
+  const alcance = alcanceDelFoco(estado.derivados, estado.ui.focoActivo);
   if (alcance === null) {
     estado.ui.focoPuesto = false;
-    return AVISO_SIN_MARCAS;
+    return avisoSinMarcas();
   }
   if (estado.seleccion === null || alcance.has(estado.seleccion)) return null;
   if (siQuedaFuera === 'deseleccionar') {
@@ -382,6 +397,17 @@ function expandirHasta(id, { enElMapa = false } = {}) {
 }
 
 /**
+ * Al poner el foco o cambiar de foco activo con él puesto: despliega lo que
+ * lleva a cada marcado en el activo y a lo que trae por dependencia, para que
+ * se vea lo que toca.
+ */
+function desplegarElFoco() {
+  const { focoActivo: foco } = estado.ui;
+  const traidos = dependenciasDelFoco(estado.derivados, foco).keys();
+  for (const id of [...marcados(estado.derivados.indice, foco), ...traidos]) expandirHasta(id, { enElMapa: true });
+}
+
+/**
  * Si el foco, los filtros o la búsqueda esconden al entregable, lo deja a la
  * vista. Si lo esconde el foco, se quita (no se marca nada: marcar es un dato).
  * Si con eso no basta, se quitan los filtros, la búsqueda y la persona.
@@ -390,7 +416,7 @@ function expandirHasta(id, { enElMapa = false } = {}) {
 function asegurarVisible(id) {
   if (estado.filtrado.visibles.has(id)) return null;
   let sinFoco = false;
-  if (estado.ui.focoPuesto && !alcanceDelFoco(estado.derivados.indice)?.has(id)) {
+  if (estado.ui.focoPuesto && !alcanceDelFoco(estado.derivados, estado.ui.focoActivo)?.has(id)) {
     estado.ui.focoPuesto = false;
     sinFoco = true;
     estado.filtrado = filtrar(estado.derivados, estado.ui);
@@ -427,8 +453,12 @@ function crearEntregable(padre, { detrasDe = null } = {}) {
   programarPintado({ foco: `fila:${id}:nombre`, mostrar: id });
 }
 
-/** Lo que se dice al pulsar «Foco» o Ctrl+Mayús+. sin nada marcado; también es el título del botón. */
-const SIN_MARCAS = 'Todavía no hay nada marcado. Marca lo que quieras ver con ◎ en su fila, con Ctrl+. en su fila o con «En foco» en su detalle.';
+/** Lo que se dice al pulsar el botón del foco o Ctrl+Mayús+. sin nada marcado en el activo; también es el título del botón. */
+function sinMarcas() {
+  const donde = nombreDelFoco(estado);
+  if (donde === 'foco') return 'Todavía no hay nada marcado. Marca lo que quieras ver con ◎ en su fila, con Ctrl+. en su fila o con «En foco» en su detalle.';
+  return `Todavía no hay nada marcado en ${donde}. Marca lo que quieras ver con ◎ en su fila, con Ctrl+. en su fila o con su casilla en el detalle.`;
+}
 
 /** Cuándo se dijo por última vez que no se reorganiza: para no repetirlo en ráfaga. */
 let ultimoAvisoDeNoReorganizar = 0;
@@ -642,8 +672,10 @@ document.addEventListener('keydown', (evento) => {
   // Con Y, solo Ctrl: en Mac, Cmd+Y es el historial del navegador.
   const esRehacer = (tecla === 'z' && evento.shiftKey) || (tecla === 'y' && !evento.shiftKey && evento.ctrlKey && !evento.metaKey);
   if (!esDeshacer && !esRehacer) return;
-  // Con un diálogo abierto no cambia la página de detrás.
-  if (esCampoDeTexto(evento.target) || document.querySelector('dialog[open]')) return;
+  // Con un diálogo abierto no cambia la página de detrás. En un buscador del
+  // detalle en el que no se ha escrito nada, sí es el de la página: deshace la
+  // dependencia o el padre que se acaba de elegir sin salir del campo.
+  if ((esCampoDeTexto(evento.target) && !esBuscadorSinEscribir(evento.target)) || document.querySelector('dialog[open]')) return;
   evento.preventDefault();
   if (esDeshacer) deshacerCambio();
   else rehacerCambio();
@@ -724,7 +756,11 @@ const acciones = {
 
   // Las dependencias se cambian de una en una y por id: la lista que se ve de un
   // entregable puede no tener las que apuntan a algo oculto, y no hay que perderlas.
-  agregarDependencia: (id, otro) => mutar((lista) => agregarDependencia(lista, id, otro)),
+  // Con el foco puesto, lo que se agrega puede entrar en él por dependencia: se
+  // despliega lo que lleva a ello, como al poner el foco, para que se vea llegar.
+  agregarDependencia(id, otro) {
+    if (mutar((lista) => agregarDependencia(lista, id, otro)) && estado.ui.focoPuesto) expandirHasta(otro, { enElMapa: true });
+  },
   quitarDependencia: (id, otro) => mutar((lista) => quitarDependencia(lista, id, otro)),
 
   /**
@@ -755,17 +791,21 @@ const acciones = {
     mutar((lista) => actualizar(lista, id, { hecho }));
   },
 
-  /** Marca o desmarca el entregable para el foco. Con el foco puesto, desmarcarlo lo hace desaparecer de la vista (ver `revisarFoco`). */
-  marcarEnFoco(id, enFoco) {
+  /**
+   * Mete o saca el entregable de un foco; sin `foco`, del activo (el ◎ de la
+   * fila y Ctrl+.). Con el foco puesto, sacarlo del activo lo hace desaparecer
+   * de la vista (ver `revisarFoco`); meterlo o sacarlo de otro no cambia lo que se ve.
+   */
+  marcarEnFoco(id, marcado, foco = estado.ui.focoActivo) {
     if (!estado.derivados?.porId.has(id)) return;
-    mutar((lista) => actualizar(lista, id, { enFoco }));
+    mutarDoc((doc) => (marcado ? marcar(doc, id, foco) : desmarcar(doc, id, foco)));
   },
 
   /**
-   * Pone o quita el foco: el botón de la barra y Ctrl+Mayús+. Al ponerlo se
-   * despliega lo que lleva a cada marcado, para que se vea lo que toca, y lo
-   * seleccionado que queda fuera deja de estarlo: el detalle no debe enseñar
-   * algo que no está en pantalla.
+   * Pone o quita el foco: el botón de la barra y Ctrl+Mayús+. Deja ver lo
+   * marcado en el foco activo. Al ponerlo se despliega lo que lleva a ello
+   * (ver `desplegarElFoco`), y lo seleccionado que queda fuera deja de
+   * estarlo: el detalle no debe enseñar algo que no está en pantalla.
    */
   alternarFoco() {
     if (!estado.doc) return;
@@ -773,27 +813,84 @@ const acciones = {
       cambiarUi({ focoPuesto: false });
       return;
     }
-    const { indice } = estado.derivados;
-    const alcance = alcanceDelFoco(indice);
-    if (alcance === null) {
-      avisar(SIN_MARCAS);
+    if (alcanceDelFoco(estado.derivados, estado.ui.focoActivo) === null) {
+      avisar(sinMarcas());
       return;
     }
-    for (const id of marcados(indice)) expandirHasta(id, { enElMapa: true });
-    if (estado.seleccion !== null && !alcance.has(estado.seleccion)) estado.seleccion = null;
-    cambiarUi({ focoPuesto: true });
+    desplegarElFoco();
+    estado.ui.focoPuesto = true;
+    revisarFoco('deseleccionar');
+    cambiarUi({});
   },
 
-  /** Quita todas las marcas a la vista (lo privado oculto no se toca): un solo paso de deshacer, y el aviso lo ofrece. */
-  quitarTodasLasMarcas() {
+  /**
+   * Cambia el foco activo, desde su menú: lo que se marca va a él. Con el foco
+   * puesto, la vista pasa a lo suyo al instante, como al ponerlo; si no tiene
+   * nada marcado a la vista, el foco se quita con un aviso (ver `revisarFoco`).
+   */
+  elegirFoco(id) {
+    if (!estado.doc || id === estado.ui.focoActivo || !estado.doc.focos.some((f) => f.id === id)) return;
+    estado.ui.focoActivo = id;
+    const aviso = revisarFoco('deseleccionar');
+    if (estado.ui.focoPuesto) desplegarElFoco();
+    cambiarUi({});
+    if (aviso) avisar(aviso);
+  },
+
+  /** Saca de una vez del foco activo todo lo marcado a la vista (lo privado oculto no se toca): un solo paso de deshacer, y el aviso lo ofrece. */
+  quitarMarcasDelActivo() {
     if (!estado.doc) return;
-    const ids = marcados(estado.derivados.indice);
+    const foco = focoActivo(estado);
+    const ids = marcados(estado.derivados.indice, foco.id);
     if (ids.length === 0) return;
     const conFoco = estado.ui.focoPuesto;
-    if (!mutar((lista) => quitarMarcas(lista, ids))) return;
+    const donde = nombreDelFoco(estado);
+    if (!mutarDoc((doc) => quitarMarcas(doc, foco.id, ids))) return;
     const marcas = ids.length === 1 ? 'la marca' : `las ${ids.length} marcas`;
-    avisar(`Se ${ids.length === 1 ? 'quitó' : 'quitaron'} ${marcas}${conFoco ? ' y el foco' : ''}.`, { conDeshacer: true });
+    avisar(`Se ${ids.length === 1 ? 'quitó' : 'quitaron'} ${marcas}${donde === 'foco' ? '' : ` de ${donde}`}${conFoco ? ' y el foco' : ''}.`, { conDeshacer: true });
   },
+
+  // Las tres que siguen las usa el diálogo de focos, que tapa los avisos
+  // normales: devuelven null, o el mensaje del rechazo para que lo muestre él.
+
+  /** Agrega un foco, que pasa a ser el activo: lo que se marque a continuación va a él. */
+  agregarFoco(nombre) {
+    const id = nuevoId(estado.doc?.focos ?? []);
+    const rechazo = intentar((doc) => agregarFoco(doc, { id, nombre }));
+    if (rechazo) return rechazo;
+    acciones.elegirFoco(id);
+    return null;
+  },
+
+  renombrarFoco: (id, nombre) => intentar((doc) => renombrarFoco(doc, id, nombre)),
+
+  /**
+   * Elimina un foco sin preguntar: sus marcas no son trabajo, y el aviso
+   * ofrece «Deshacer». Si era el activo, lo pasa a ser el primero que queda
+   * (ver `recalcular`), y con el foco puesto se ve lo suyo o, si no tiene
+   * nada marcado, el foco se quita.
+   */
+  eliminarFoco(id) {
+    const foco = estado.doc?.focos.find((f) => f.id === id);
+    if (!foco) return null;
+    const eraElActivo = id === estado.ui.focoActivo;
+    const conFoco = estado.ui.focoPuesto;
+    const rechazo = intentar((doc) => eliminarFoco(doc, id));
+    if (rechazo) return rechazo;
+    let aviso = `Se eliminó el foco «${foco.nombre}».`;
+    if (eraElActivo) aviso += ` Ahora el activo es «${focoActivo(estado).nombre}»${conFoco && !estado.ui.focoPuesto ? ', que no tiene nada marcado: se quitó el foco' : ''}.`;
+    avisar(aviso, { conDeshacer: true });
+    programarPintado();
+    return null;
+  },
+
+  abrirFocos() {
+    limpiarErrorDeFocos();
+    $('dialogo-focos').showModal();
+    programarPintado();
+  },
+
+  cerrarFocos: () => $('dialogo-focos').close(),
 
   /** Marca o desmarca una raíz como privada. */
   marcarPrivada(id, privada) {
@@ -1251,6 +1348,7 @@ function pintarTodo() {
   if ($('dialogo-personas').open) pintarPersonas($('personas-cuerpo'), contexto);
   if ($('dialogo-tags').open) pintarTags($('tags-cuerpo'), contexto);
   if ($('dialogo-calendario').open) pintarCalendario($('calendario-cuerpo'), contexto);
+  if ($('dialogo-focos').open) pintarFocos($('focos-cuerpo'), contexto);
   if ($('dialogo-nota').open) pintarNota($('nota-cuerpo'), contexto);
   if ($('dialogo-repaso').open) pintarRepaso($('repaso-cuerpo'), contexto);
   if ($('dialogo-ayuda').open) pintarAyuda($('ayuda-cuerpo'), contexto);
@@ -1271,22 +1369,81 @@ function pintarTodo() {
 }
 
 /**
- * El botón del foco: dice cuántos entregables hay marcados a la vista y, pulsado,
- * que el foco está puesto. Sin marcas no se puede pulsar, y su título explica
- * cómo marcar. «Quitar todas las marcas», en «Más», sigue la misma cuenta.
+ * El control del foco, en la barra: un botón que dice el foco activo y cuántos
+ * entregables hay marcados en él a la vista y, pulsado, que el foco está
+ * puesto; sin marcas no se puede pulsar, y su título explica cómo marcar.
+ * Pegada a él, la flecha de su menú (ver `pintarMenuDeFocos`). Con un solo
+ * foco, que se llama «Foco» mientras no se le cambie el nombre, se lee como
+ * antes de que hubiera varios: «Foco · 3».
  */
 function pintarFoco() {
-  const cuantos = estado.doc ? marcados(estado.derivados.indice).length : 0;
+  $('control-foco').hidden = !estado.doc;
+  if (!estado.doc) return;
+  const foco = focoActivo(estado);
+  const cuantos = marcados(estado.derivados.indice, foco.id).length;
   const boton = $('alternar-foco');
-  boton.hidden = !estado.doc;
   boton.disabled = cuantos === 0;
   boton.setAttribute('aria-pressed', String(estado.ui.focoPuesto));
-  boton.textContent = cuantos === 0 ? 'Foco' : `Foco · ${cuantos}`;
-  const loMarcado = cuantos === 1 ? 'lo marcado (1 entregable)' : `lo marcado (${cuantos} entregables)`;
-  if (cuantos === 0) boton.title = SIN_MARCAS;
-  else if (estado.ui.focoPuesto) boton.title = `Se ve solo ${loMarcado} y lo que cuelga de ello; sus ancestros, atenuados. Pulsa para verlo todo (Ctrl+Mayús+.).`;
-  else boton.title = `Ver solo ${loMarcado} y lo que cuelga de ello (Ctrl+Mayús+.).`;
-  $('quitar-marcas').disabled = cuantos === 0 || Boolean(estado.bloqueo);
+  // El nombre se recorta si es largo (ver `.foco-nombre` en estilos.css); la cuenta, nunca.
+  pintarEn(boton, h('span', { class: 'foco-nombre' }, foco.nombre), cuantos > 0 && h('span', ` · ${cuantos}`));
+  const donde = nombreDelFoco(estado);
+  const enDonde = donde === 'foco' ? '' : ` en ${donde}`;
+  const loMarcado = `lo marcado${enDonde} (${cuantos === 1 ? '1 entregable' : `${cuantos} entregables`})`;
+  if (cuantos === 0) boton.title = sinMarcas();
+  else if (estado.ui.focoPuesto) boton.title = `Se ve solo ${loMarcado}, lo que cuelga de ello y lo pendiente que lo bloquea; sus ancestros, atenuados. Pulsa para verlo todo (Ctrl+Mayús+.).`;
+  else boton.title = `Ver solo ${loMarcado}, lo que cuelga de ello y lo pendiente que lo bloquea (Ctrl+Mayús+.).`;
+  pintarMenuDeFocos(foco, cuantos);
+}
+
+/**
+ * El menú del foco: los focos, con el activo señalado y cuántos tiene marcados
+ * cada uno a la vista (elegir uno lo hace activo), quitar las marcas del activo
+ * y el diálogo para crear, renombrar y eliminar focos. Las opciones llevan
+ * `data-id`: si se repinta con el menú abierto, la que tiene el foco lo conserva.
+ */
+function pintarMenuDeFocos(activo, cuantos) {
+  const { indice } = estado.derivados;
+  const bloqueado = Boolean(estado.bloqueo);
+  pintarEn(
+    $('menu-focos'),
+    estado.doc.focos.map((foco) => {
+      const suyos = marcados(indice, foco.id).length;
+      return h(
+        'button',
+        {
+          type: 'button',
+          role: 'menuitemradio',
+          class: 'menu-foco',
+          'aria-checked': String(foco.id === activo.id),
+          title: foco.nombre,
+          dataset: { id: `foco:${foco.id}` },
+          onclick: () => acciones.elegirFoco(foco.id),
+        },
+        h('span', { class: 'foco-nombre' }, foco.nombre),
+        h('span', { class: 'menu-foco-cuenta' }, String(suyos)),
+      );
+    }),
+    h('hr', { class: 'menu-separador', dataset: { id: 'separador' } }),
+    h(
+      'button',
+      {
+        type: 'button',
+        role: 'menuitem',
+        class: 'menu-quitar',
+        disabled: cuantos === 0 || bloqueado,
+        title: `Sacar de «${activo.nombre}» todo lo marcado en él, de una vez. Los demás focos no cambian. Se deshace con Ctrl+Z.`,
+        dataset: { id: 'quitar-marcas' },
+        onclick: () => acciones.quitarMarcasDelActivo(),
+      },
+      h('span', 'Quitar las marcas de '),
+      h('span', { class: 'foco-nombre' }, `«${activo.nombre}»`),
+    ),
+    h(
+      'button',
+      { type: 'button', role: 'menuitem', disabled: bloqueado, title: 'Crear focos, cambiarles el nombre o eliminarlos', dataset: { id: 'gestionar' }, onclick: () => acciones.abrirFocos() },
+      'Gestionar focos…',
+    ),
+  );
 }
 
 function dato(rotulo, valor) {
@@ -1458,51 +1615,63 @@ $('abrir-repaso').addEventListener('click', acciones.abrirRepaso);
 
 $('abrir-ayuda').addEventListener('click', acciones.abrirAyuda);
 
-// Menú «Más»: lo que se usa menos. Es un `popover`, así que el navegador ya lo
-// cierra al hacer clic fuera y con Esc, y devuelve el foco a su botón. Aquí se
-// coloca bajo el botón, se cierra al elegir o al salir de él con Tab y se
-// recorre con las flechas.
-const menuMas = $('menu-mas');
-const opcionesDelMenu = () => [...menuMas.querySelectorAll('[role="menuitem"]:not(:disabled)')];
-const cerrarMenu = () => {
-  if (menuMas.matches(':popover-open')) menuMas.hidePopover();
-};
+/**
+ * Un menú de la barra: «Más» (lo que se usa menos) y el del foco. Es un
+ * `popover`, así que el navegador ya lo cierra al hacer clic fuera y con Esc,
+ * devuelve el foco a su botón y, al abrir uno, cierra el otro. Aquí se coloca
+ * bajo su botón (`colocar` recibe el rectángulo del botón), se cierra al
+ * elegir o al salir de él con Tab y se recorre con las flechas. Al abrirse, el
+ * foco va a la opción marcada (el foco activo) o a la primera.
+ */
+function prepararMenu(menu, boton, colocar) {
+  const opciones = () => [...menu.querySelectorAll('[role^="menuitem"]:not(:disabled)')];
+  const cerrar = () => {
+    if (menu.matches(':popover-open')) menu.hidePopover();
+  };
+  menu.addEventListener('beforetoggle', (evento) => {
+    if (evento.newState === 'open') colocar(boton.getBoundingClientRect());
+  });
+  menu.addEventListener('toggle', (evento) => {
+    const abierto = evento.newState === 'open';
+    boton.setAttribute('aria-expanded', String(abierto));
+    if (abierto) (menu.querySelector('[aria-checked="true"]:not(:disabled)') ?? opciones()[0])?.focus();
+  });
+  // Se cierra antes de hacer lo elegido: si eso abre un diálogo, al cerrarlo el foco vuelve a su botón.
+  menu.addEventListener('click', (evento) => {
+    if (evento.target.closest('[role^="menuitem"]')) cerrar();
+  }, true);
+  menu.addEventListener('keydown', (evento) => {
+    const lista = opciones();
+    const actual = lista.indexOf(document.activeElement);
+    const destino = { ArrowDown: actual + 1, ArrowUp: actual - 1, Home: 0, End: lista.length - 1 }[evento.key];
+    if (destino === undefined || lista.length === 0) return;
+    evento.preventDefault();
+    lista.at(destino % lista.length).focus();
+  });
+  menu.addEventListener('focusout', (evento) => {
+    // Al pulsar dentro del menú el foco puede irse a ninguna parte (en Safari un
+    // clic no enfoca botones): cerrarlo ahí haría que el clic no llegue a la opción.
+    if (punteroPulsado && menu.contains(destinoDelPuntero)) return;
+    if (!menu.contains(evento.relatedTarget) && evento.relatedTarget !== boton) cerrar();
+  });
+  window.addEventListener('resize', cerrar);
+}
 
-menuMas.addEventListener('beforetoggle', (evento) => {
-  if (evento.newState !== 'open') return;
-  // Alineado por la derecha con su botón, que está cerca del borde de la ventana.
-  const boton = $('abrir-mas').getBoundingClientRect();
+// «Más», alineado por la derecha con su botón, que está cerca del borde de la ventana.
+const menuMas = $('menu-mas');
+prepararMenu(menuMas, $('abrir-mas'), (boton) => {
   menuMas.style.top = `${boton.bottom + 4}px`;
   menuMas.style.right = `${document.documentElement.clientWidth - boton.right}px`;
 });
-menuMas.addEventListener('toggle', (evento) => {
-  const abierto = evento.newState === 'open';
-  $('abrir-mas').setAttribute('aria-expanded', String(abierto));
-  if (abierto) opcionesDelMenu()[0]?.focus();
+
+// El del foco, alineado por la izquierda con el control entero (el botón y su flecha).
+const menuFocos = $('menu-focos');
+prepararMenu(menuFocos, $('abrir-focos'), (boton) => {
+  menuFocos.style.top = `${boton.bottom + 4}px`;
+  menuFocos.style.left = `${$('control-foco').getBoundingClientRect().left}px`;
 });
-// Se cierra antes de hacer lo elegido: si eso abre un diálogo, al cerrarlo el foco vuelve a «Más».
-menuMas.addEventListener('click', (evento) => {
-  if (evento.target.closest('[role="menuitem"]')) cerrarMenu();
-}, true);
-menuMas.addEventListener('keydown', (evento) => {
-  const opciones = opcionesDelMenu();
-  const actual = opciones.indexOf(document.activeElement);
-  const destino = { ArrowDown: actual + 1, ArrowUp: actual - 1, Home: 0, End: opciones.length - 1 }[evento.key];
-  if (destino === undefined || opciones.length === 0) return;
-  evento.preventDefault();
-  opciones.at(destino % opciones.length).focus();
-});
-menuMas.addEventListener('focusout', (evento) => {
-  // Al pulsar dentro del menú el foco puede irse a ninguna parte (en Safari un
-  // clic no enfoca botones): cerrarlo ahí haría que el clic no llegue a la opción.
-  if (punteroPulsado && menuMas.contains(destinoDelPuntero)) return;
-  if (!menuMas.contains(evento.relatedTarget) && evento.relatedTarget !== $('abrir-mas')) cerrarMenu();
-});
-window.addEventListener('resize', cerrarMenu);
 
 $('alternar-foco').addEventListener('click', () => acciones.alternarFoco());
-
-$('quitar-marcas').addEventListener('click', () => acciones.quitarTodasLasMarcas());
 
 // Ctrl+Mayús+. pone o quita el foco desde cualquier sitio, como el botón (Ctrl+.
 // sin Mayús es de las filas de Gestión: ver vista-gestion.js). Con un diálogo

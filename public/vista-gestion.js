@@ -11,8 +11,9 @@ import { DEFINICION_CRITICIDAD, DEFINICION_URGENCIA, ETIQUETAS, ETIQUETA_DE_TAMA
 import { raicesConBarraEncima } from '/lib/separadores.js';
 import { formatoDias, textoSuma } from '/lib/sumas.js';
 import { ordenarTags } from '/lib/tags.js';
+import { buscadorDeEntregable, despuesDePintar } from './buscador.js';
 import { h, pintarEn } from './dom.js';
-import { MARCA_DE_FOCO, QUE_ES_EN_FOCO, QUE_ES_PRIVADA, QUE_ES_SEPARADOR, atajoDeFoco, atajoDePlegado, caminoQueMostrar, chipsDePersonas, clasesDeCriticidad, diasEscritos, duracionQueMostrar, fechaQueMostrar, lineaDeFecha, motivoParaNoReorganizar, nombreDe, notaConFormato, origenDeCriticidad, plegadoDeTodo, resumenDeNota, rutaDe, senalDeFoco, textoDeCadena, textoDeRevision, textoDeSolape, textoDeTodo, textoDelFoco, tituloDeCriticidad } from './piezas.js';
+import { MARCA_DE_FOCO, QUE_ES_PRIVADA, QUE_ES_SEPARADOR, atajoDeFoco, atajoDePlegado, caminoQueMostrar, chipsDePersonas, clasesDeCriticidad, diasEscritos, duracionQueMostrar, estaEnElFoco, fechaQueMostrar, lineaDeFecha, motivoParaNoReorganizar, nombreDe, nombreDelFoco, notaConFormato, origenDeCriticidad, plegadoDeTodo, queEsEnFoco, resumenDeNota, rutaDe, senalDelFoco, textoDeCadena, textoDeRevision, textoDeSolape, textoDeTodo, textoDelFoco, tituloDeCriticidad } from './piezas.js';
 
 const DE_MAYOR_A_MENOR = [...NIVELES].reverse();
 
@@ -106,13 +107,14 @@ function controles(id, prefijo, { estado, acciones }, { crearDebajo = false } = 
         onchange: (evento) => acciones.actualizar(id, { despriorizado: evento.target.checked }),
       }),
 
-    enFoco: () =>
+    // La casilla de un foco: la del activo o, con varios, la de cada uno (ver `campoDeFocos`).
+    enFoco: (otro = estado.ui.focoActivo, rotulo = 'En foco') =>
       h('input', {
         type: 'checkbox',
-        checked: e.enFoco,
-        'aria-label': 'En foco',
-        dataset: foco('enFoco'),
-        onchange: (evento) => acciones.marcarEnFoco(id, evento.target.checked),
+        checked: e.focos.includes(otro),
+        'aria-label': rotulo,
+        dataset: foco(`foco:${otro}`),
+        onchange: (evento) => acciones.marcarEnFoco(id, evento.target.checked, otro),
       }),
 
     privado: () =>
@@ -350,6 +352,13 @@ function marcarConTeclado(id, evento, acciones, marcada) {
   return true;
 }
 
+/** El título del botón ◎ de la fila, que mete o saca del foco activo. Con varios focos lo nombra. */
+function tituloDeMarcar(estado, enFoco) {
+  const donde = nombreDelFoco(estado);
+  if (donde === 'foco') return enFoco ? 'Desmarcar: deja de estar en foco (Ctrl+.)' : `Marcar para el foco (Ctrl+.). ${queEsEnFoco()}`;
+  return enFoco ? `Sacar de ${donde} (Ctrl+.)` : `Poner en ${donde} (Ctrl+.). ${queEsEnFoco(donde)}`;
+}
+
 /** `pulsado`: solo para los botones que ponen y quitan algo; dice si ahora está puesto. */
 function botonDeFila(texto, titulo, alPulsar, deshabilitado = false, pulsado = undefined) {
   return h(
@@ -392,6 +401,8 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
   const tag = estado.tags.get(e.tag);
   // Lo marcado como paralelizable solo cuenta en paralelo mientras no espere a nada.
   const marcadoParalelo = info.pendiente && e.paralelizable;
+  // ◎ y Ctrl+. meten o sacan del foco activo.
+  const enFoco = estaEnElFoco(estado, id);
   const alternador = info.esHoja
     ? h('span', { class: 'alternar' })
     : h(
@@ -431,7 +442,7 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
       onkeydown: (evento) => {
         if (plegarConTeclado(id, evento, acciones, { plegable: !info.esHoja, filtroActivo })) return;
         if (crearHijoConTeclado(id, evento, acciones)) return;
-        if (marcarConTeclado(id, evento, acciones, e.enFoco)) return;
+        if (marcarConTeclado(id, evento, acciones, enFoco)) return;
         if (pasarDeFila(evento)) return;
         // En la lista el sitio lo pone la regla, no el árbol: no hay hermanos entre los que moverse.
         if (!enLista) atajoDeFila(id, evento, acciones);
@@ -451,7 +462,7 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
           // La señal del foco va pegada al nombre, en su misma línea: el nombre se
           // estrecha y ella no se corta, por honda que esté la fila. Siempre hay
           // envoltorio, para que marcar no rehaga el campo que tiene el cursor.
-          h('div', { class: 'linea-del-nombre' }, c.nombre(), e.enFoco && senalDeFoco()),
+          h('div', { class: 'linea-del-nombre' }, c.nombre(), senalDelFoco(id, estado)),
           (fecha || marcadoParalelo) &&
             h(
               'span',
@@ -496,11 +507,11 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
         info.despriorizado,
       ),
       botonDeFila(
-        e.enFoco ? MARCA_DE_FOCO.con : MARCA_DE_FOCO.sin,
-        e.enFoco ? 'Desmarcar: deja de estar en foco (Ctrl+.)' : `Marcar para el foco (Ctrl+.). ${QUE_ES_EN_FOCO}`,
-        () => acciones.marcarEnFoco(id, !e.enFoco),
+        enFoco ? MARCA_DE_FOCO.con : MARCA_DE_FOCO.sin,
+        tituloDeMarcar(estado, enFoco),
+        () => acciones.marcarEnFoco(id, !enFoco),
         false,
-        e.enFoco,
+        enFoco,
       ),
       botonDeFila('✕', sinReorganizar ?? 'Eliminar', () => acciones.eliminar(id), Boolean(sinReorganizar)),
     ),
@@ -904,8 +915,9 @@ function campoDeCamino(id, { estado, acciones }) {
  * Son casillas con su rótulo, lejos de lo que se pulsa a menudo (el nombre
  * está encima, pero es un campo de texto). La ayuda solo aparece cuando hay
  * algo que explicar: por qué está así sin haberlo marcado, o que ya se puede cerrar.
- * Al lado, con la misma forma, «En foco»: no cuenta en nada, pero es lo otro
- * que se marca a menudo, y así se marca también desde el Mapa y el Gantt.
+ * Al lado, con la misma forma, «En foco» (con un solo foco): no cuenta en nada,
+ * pero es lo otro que se marca a menudo, y así se marca también desde el Mapa
+ * y el Gantt. Con varios focos, van debajo, una por foco (ver `campoDeFocos`).
  */
 function campoDeEstado(id, c, { estado }) {
   const info = estado.derivados.porId.get(id);
@@ -922,9 +934,37 @@ function campoDeEstado(id, c, { estado }) {
       { class: 'estado-campos' },
       casilla(c.hecho(), 'Hecho', tituloDeHecho, info.hecho, 'de-hecho'),
       casilla(c.despriorizado(), 'Despriorizado', MOTIVO_DE_DESPRIORIZADO[info.motivoDespriorizado] ?? QUE_ES_DESPRIORIZAR, info.despriorizado, 'de-despriorizado'),
-      casilla(c.enFoco(), 'En foco', QUE_ES_EN_FOCO, estado.derivados.indice.porId.get(id).enFoco, 'de-foco'),
+      // Con varios focos, cada uno tiene su casilla en su propio campo (ver `campoDeFocos`).
+      estado.doc.focos.length === 1 && casilla(c.enFoco(), 'En foco', queEsEnFoco(), estaEnElFoco(estado, id), 'de-foco'),
     ),
     ayuda,
+  );
+}
+
+/**
+ * Con varios focos, una casilla por foco, con su nombre, para meter o sacar el
+ * entregable de cualquiera sin cambiar el activo. Van en el orden de la lista
+ * de focos y se envuelven en varias líneas si no caben. Con uno solo no hay
+ * campo: su casilla «En foco» va en el estado.
+ */
+function campoDeFocos(id, c, { estado }) {
+  const { focos } = estado.doc;
+  if (focos.length === 1) return null;
+  const suyos = estado.derivados.indice.porId.get(id).focos;
+  return campo(
+    'En foco',
+    h(
+      'div',
+      { class: 'estado-campos focos-campos' },
+      focos.map((foco) =>
+        h(
+          'label',
+          { class: ['casilla-de-estado', 'de-foco', suyos.includes(foco.id) && 'activa'], title: `«${foco.nombre}»: con este foco activo y puesto en la barra (Ctrl+Mayús+.), solo se ve lo marcado en él, lo que cuelga de ello y lo pendiente que lo bloquea.` },
+          c.enFoco(foco.id, foco.nombre),
+          h('span', { class: 'casilla-nombre' }, foco.nombre),
+        ),
+      ),
+    ),
   );
 }
 
@@ -975,6 +1015,7 @@ export function pintarDetalle(detalle, contexto) {
         h('p', { class: 'vacio' }, 'Selecciona un entregable para ver sus personas, su tag, su descripción, sus dependencias y moverlo a otro padre.'),
       ],
     );
+    despuesDePintar();
     return;
   }
 
@@ -988,16 +1029,9 @@ export function pintarDetalle(detalle, contexto) {
   const tipo = e.padre === null ? (info.esHoja ? 'Raíz sin hijos' : 'Raíz') : info.esHoja ? 'Hoja' : 'Rama';
   const conRuta = (otro) => [...rutaDe(indice, otro), nombreDe(indice.porId.get(otro))].join(' › ');
   const dependientes = lista.filter((otro) => otro.dependeDe.includes(id));
-  // Se buscan en el documento entero, para que lo oculto también cuente al evitar bloqueos circulares; se ofrecen solo las que se ven.
-  const dependenciasPosibles = new Set(candidatosADependencia(estado.doc.entregables, id).filter((d) => porId.has(d)));
-  // Se ofrecen como en «Padre»: el árbol con sangría. Con la ruta entera en cada
-  // línea la lista salía tan ancha que se iba de la ventana y no se leía. Lo que
-  // no puede ser dependencia pero tiene debajo algo que sí, sale sin poder
-  // elegirse, para que se vea de dónde cuelga cada una.
-  const contextoDeDependencias = new Set([...dependenciasPosibles].flatMap((d) => ancestros(indice, d)));
-  const opcionesDeDependencia = [...porId.keys()].filter((d) => dependenciasPosibles.has(d) || contextoDeDependencias.has(d));
-  /** El nombre con la sangría de su nivel, para las listas que muestran el árbol. Los espacios duros evitan que el navegador la colapse. */
-  const conSangria = (otro) => `${'   '.repeat(porId.get(otro).profundidad)}${nombreDe(indice.porId.get(otro))}`;
+  // «Depende de» y «Padre» se eligen con un buscador (ver buscador.js): lo que no
+  // se puede elegir no sale, y la ruta de cada resultado dice de dónde cuelga.
+  const buscador = { derivados: estado.derivados, cerca: id };
 
   pintarEn(
     detalle,
@@ -1025,6 +1059,7 @@ export function pintarDetalle(detalle, contexto) {
     campo('Nombre', c.nombre()),
     // Lo que más se consulta va arriba: si está hecho, quién, qué tag, de qué se trata, de qué depende y de dónde cuelga.
     campoDeEstado(id, c, contexto),
+    campoDeFocos(id, c, contexto),
     campoDePersonas(id, contexto),
     campoDeTag(id, contexto),
     campoDeNota(id, contexto),
@@ -1050,17 +1085,17 @@ export function pintarDetalle(detalle, contexto) {
               ),
             ),
           ),
-        h(
-          'select',
-          {
-            class: 'selector',
-            'aria-label': 'Agregar dependencia',
-            dataset: { foco: `detalle:${id}:dependencia` },
-            onchange: (evento) => evento.target.value && acciones.agregarDependencia(id, evento.target.value),
-          },
-          h('option', { value: '' }, 'Agregar dependencia…'),
-          opcionesDeDependencia.map((d) => h('option', { value: d, disabled: !dependenciasPosibles.has(d) }, conSangria(d))),
-        ),
+        buscadorDeEntregable({
+          ...buscador,
+          clave: `detalle:${id}:dependencia`,
+          etiqueta: 'Agregar dependencia',
+          valor: '',
+          marcador: 'Agregar dependencia…',
+          // Se buscan en el documento entero, para que lo oculto también cuente al evitar bloqueos circulares; se ofrecen solo las que se ven.
+          candidatos: () => candidatosADependencia(estado.doc.entregables, id).filter((d) => porId.has(d)),
+          vaciarAlElegir: true,
+          alElegir: (d) => acciones.agregarDependencia(id, d),
+        }),
       ],
       info.bloqueoHeredado.length > 0
         ? `Bloqueado también por lo que esperan sus ancestros: ${info.bloqueoHeredado.map((d) => nombreDe(indice.porId.get(d))).join(', ')}.`
@@ -1070,21 +1105,19 @@ export function pintarDetalle(detalle, contexto) {
       campo('Bloquea a', h('ul', { class: 'dependencias' }, dependientes.map((otro) => h('li', h('span', { class: 'dependencia-nombre', title: conRuta(otro.id) }, nombreDe(otro)))))),
     campo(
       'Padre',
-      h(
-        'select',
-        {
-          class: 'selector',
-          'aria-label': 'Padre',
-          title: sinReorganizar,
-          disabled: Boolean(sinReorganizar),
-          dataset: { foco: `detalle:${id}:padre` },
-          onchange: (evento) => acciones.cambiarPadre(id, evento.target.value || null),
-        },
-        h('option', { value: '', selected: e.padre === null }, '(ninguno: es raíz)'),
-        candidatosAPadre(lista, id).map((p) =>
-          h('option', { value: p, selected: e.padre === p }, conSangria(p)),
-        ),
-      ),
+      buscadorDeEntregable({
+        ...buscador,
+        clave: `detalle:${id}:padre`,
+        etiqueta: 'Padre',
+        // Enseña el padre actual; al entrar se selecciona para escribir encima.
+        valor: e.padre === null ? '' : nombreDe(indice.porId.get(e.padre)),
+        marcador: e.padre === null ? '(ninguno: es raíz)' : 'Buscar el padre…',
+        titulo: sinReorganizar ?? (e.padre === null ? 'Es raíz' : conRuta(e.padre)),
+        deshabilitado: Boolean(sinReorganizar),
+        candidatos: () => candidatosAPadre(lista, id),
+        fija: { texto: '(ninguno: es raíz)', valor: null },
+        alElegir: (p) => acciones.cambiarPadre(id, p),
+      }),
       sinReorganizar ?? 'Cambiar de padre mueve también todo lo que cuelga de él.',
     ),
     // Lo que se consulta menos va plegado. La criticidad, la urgencia y los días
@@ -1138,4 +1171,6 @@ export function pintarDetalle(detalle, contexto) {
     ),
     h('div', { class: 'detalle-pie' }, h('button', { type: 'button', class: 'peligro', title: sinReorganizar, disabled: Boolean(sinReorganizar), onclick: () => acciones.eliminar(id) }, info.esHoja ? 'Eliminar' : 'Eliminar…')),
   );
+  // El campo de un buscador con el foco no recibe su valor al repintar, y su lista abierta sigue al campo.
+  despuesDePintar();
 }

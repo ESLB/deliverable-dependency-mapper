@@ -59,6 +59,11 @@ lugar de `datos/entregables.json` y arrancarlo de nuevo.
   paralelizable, inicio, fecha tentativa y si llega, y lo que falta para
   terminarlo. El plegable se recuerda abierto o cerrado al recargar,
   y se abre solo si algo pide el foco dentro de él.
+  **Depende de** y **Padre** se eligen con un buscador: se escribe parte del
+  nombre (o de su ruta, en cualquier orden, sin tildes ni mayúsculas) y la
+  lista enseña cada resultado con la ruta de la que cuelga, primero lo más
+  cercano (hermanos, lo del mismo padre o abuelo, lo de su raíz) y lo pendiente
+  antes que lo hecho; solo sale lo que se puede elegir.
 
   **Hecho** se marca solo en el detalle: en la fila no hay casilla (un clic
   suelto lo marcaba sin querer), y lo hecho se ve tachado y con una ✓ que no
@@ -85,9 +90,9 @@ en un control del detalle, se muestra solo. Con el detalle escondido, un clic
 en una tarjeta del Mapa o en una fila del Gantt solo la selecciona.
 
 La barra deja a la vista **Repaso** y **+ Raíz**; lo que se usa menos
-(**Personas**, **Tags**, **Calendario**, **Exportar**, **Quitar todas las marcas** y **Ayuda**) va en el menú **Más ▾**, que
+(**Personas**, **Tags**, **Calendario**, **Exportar** y **Ayuda**) va en el menú **Más ▾**, que
 se cierra al elegir, al hacer clic fuera y con Esc, y se recorre con las
-flechas.
+flechas. El menú del foco (la ▾ pegada a su botón) funciona igual.
 
 **Crear y ordenar.** «+ hijo», o Ctrl+Intro en cualquier control de la fila,
 crea un hijo al final de los suyos. Un entregable nuevo nace con el cursor en
@@ -110,7 +115,7 @@ crea una copia justo debajo, al mismo nivel, con todo lo que cuelga de él.
 Sirve de plantilla: se define uno bien y se duplica para cada caso. Se copia lo
 que define el trabajo (personas, días, fechas, tag, descripción…) y se reinicia
 el avance: nada de la copia nace hecho, despriorizado, revisado ni con
-estimación inicial, y tampoco marcado para el foco. Así la plantilla puede quedarse despriorizada, sin contar
+estimación inicial, y tampoco en ningún foco. Así la plantilla puede quedarse despriorizada, sin contar
 ni salir en el Gantt. Solo el de arriba lleva « (copia)», y su nombre queda
 seleccionado para cambiarlo. Las dependencias de algo de dentro pasan a su
 copia; las de fuera se conservan. El original no cambia: una raíz con separador
@@ -121,8 +126,9 @@ conserva su barra y la copia nace con la suya. No pregunta: el aviso ofrece
 Ctrl+Y lo rehacen; al eliminar, el aviso ofrece «Deshacer». Lo escrito en un
 campo de una vez es un solo paso. Se recuerdan los últimos 100 pasos, solo en
 la página: al recargar (o si la página se bloquea por un conflicto) se
-pierden. Dentro de un campo de texto, Ctrl+Z es el del navegador, y con un
-diálogo abierto no actúa.
+pierden. Dentro de un campo de texto, Ctrl+Z es el del navegador (salvo en
+«Depende de» y «Padre» mientras no se escribe en ellos: así se deshace lo que
+se acaba de elegir), y con un diálogo abierto no actúa.
 
 **Atajos de teclado:**
 
@@ -138,12 +144,13 @@ diálogo abierto no actúa.
 | Alt+← | fila | Sacar un nivel: pasa a ser hermano de su padre, justo detrás de él |
 | Ctrl+Espacio | cualquier control de una fila | Plegar o desplegar su rama, como su triángulo; el foco se queda donde está |
 | Ctrl+Mayús+Espacio | cualquier control de una fila | Plegar todo o desplegar todo, como el botón de la cabecera; si su fila desaparece, el foco pasa al nombre de su raíz |
-| Ctrl+. | cualquier control de una fila | Marcarla o desmarcarla para el foco, como su ◎; no escribe nada y el foco se queda donde está |
-| Ctrl+Mayús+. | toda la página (no con un diálogo abierto) | Poner o quitar el foco, como el botón «Foco» |
-| Ctrl+Z | fuera de un campo de texto | Deshacer |
-| Ctrl+Mayús+Z o Ctrl+Y | fuera de un campo de texto | Rehacer |
+| Ctrl+. | cualquier control de una fila | Marcarla o desmarcarla en el foco activo, como su ◎; no escribe nada y el foco se queda donde está |
+| Ctrl+Mayús+. | toda la página (no con un diálogo abierto) | Poner o quitar el foco activo, como su botón en la barra |
+| Ctrl+Z | fuera de un campo de texto (o en «Depende de» y «Padre» sin nada escrito) | Deshacer |
+| Ctrl+Mayús+Z o Ctrl+Y | fuera de un campo de texto (ídem) | Rehacer |
+| ↓ / ↑, Intro, Esc | «Depende de» y «Padre», en el detalle | Recorrer los resultados, elegir (en «Depende de» el campo queda listo para otra), cerrar la lista; otro Esc o Tab sale sin cambiar nada |
 | Esc | búsqueda | Borrarla |
-| ↑ / ↓ | menú «Más» | Pasar de una opción a otra |
+| ↑ / ↓ | menú «Más» o del foco | Pasar de una opción a otra |
 | Intro | días, en el repaso | Dar la hoja por revisada y pasar a la siguiente |
 | Ctrl+B | descripción | Negrita |
 | Intro, Tab, Mayús+Tab | viñeta de la descripción | Abrir la siguiente, meterla un nivel, sacarla |
@@ -176,18 +183,42 @@ Las tres vistas comparten el resumen general, la exportación a Markdown,
   muestra como una lista, de más a menos urgentes.
 - **Búsqueda** por nombre, sin distinguir mayúsculas ni tildes.
 - **Persona**: solo lo asignado a una persona.
-- **Foco** (el botón «Foco · N», junto al de persona): para trabajar cada día
-  con unos pocos entregables de cualquier nivel. Se marcan con ◎ en su fila (o
-  Ctrl+. en ella), con «En foco» en su detalle (en las tres vistas) y se ven
-  con ◉ junto al nombre, también en el Mapa y el Gantt. Las marcas son datos:
-  se guardan en el archivo y se deshacen; «Quitar todas las marcas» (en «Más
-  ▾») las quita de una vez. El botón cuenta lo marcado y, pulsado (o con
-  Ctrl+Mayús+.), deja ver solo lo marcado y lo que cuelga de ello, con sus
-  ancestros atenuados como contexto, en las tres vistas (en el Gantt «Por
+- **Foco** (el botón «Foco · N», junto al de persona): para trabajar con unos
+  pocos entregables de cualquier nivel. Se marcan con ◎ en su fila (o Ctrl+.
+  en ella), con «En foco» en su detalle (en las tres vistas) y se ven con ◉
+  junto al nombre, también en el Mapa y el Gantt. Las marcas son datos: se
+  guardan en el archivo y se deshacen. El botón cuenta lo marcado y, pulsado
+  (o con Ctrl+Mayús+.), deja ver solo lo marcado y lo que cuelga de ello, con
+  sus ancestros atenuados como contexto, en las tres vistas (en el Gantt «Por
   persona», solo sus tareas). Sin marcas está deshabilitado. Puesto o quitado
   se recuerda al recargar. Solo esconde: sumas, duración, plazos, el programa
   del Gantt y el resumen se calculan con todo, y se sigue plegando. Cuentan
   solo las marcas a la vista (no las de lo privado oculto).
+  - **Varios focos.** Lo marcado se agrupa en focos con nombre («Hoy»,
+    «Pedido de Ana», «Comité»), y un entregable puede estar en varios. Siempre
+    hay uno **activo**: lo que se marca con ◎ o Ctrl+. va a él, y el botón lo
+    nombra y cuenta lo suyo («Hoy · 3»). La flecha ▾ pegada al botón abre su
+    menú: los focos, con el activo señalado y cuántos tiene marcados cada uno
+    (elegir uno lo hace activo), «Quitar las marcas de «…»» (las del activo, de
+    una vez) y «Gestionar focos…», un diálogo para crearlos (el nuevo pasa a ser
+    el activo), renombrarlos y eliminarlos (sin preguntar: el aviso ofrece
+    «Deshacer»; el único que queda no se elimina). Con más de un foco, el detalle tiene
+    una casilla por foco, para meter o sacar el entregable de cualquiera sin
+    cambiar el activo. Un documento nuevo trae uno, «Foco»: con él solo, todo
+    se ve como si no hubiera varios.
+  - Con el foco puesto, cambiar de activo cambia la vista al instante (el
+    Mapa se encuadra) y deselecciona lo que queda fuera; si el nuevo no tiene
+    nada marcado a la vista, el foco se quita con un aviso. Al eliminar el
+    activo, pasa a serlo el primero que queda, con lo mismo.
+  - Con el foco puesto se ve también lo pendiente que hace falta antes de
+    poder terminar lo que está en foco: sus dependencias y las de sus
+    ancestros, en cadena, y de una dependencia que es una rama, lo pendiente
+    que cuelga de ella (la regla de «lo que falta para terminar»). Se ve
+    entero, con ◌ junto al nombre (su título dice a qué de lo marcado
+    bloquea), y sus ancestros atenuados. No se marca: no cuenta en «Foco · N»
+    ni lo toca «Quitar las marcas», y deja de verse al hacerse,
+    despriorizarse o quitarse la dependencia. Lo que espera a lo marcado no
+    entra.
   - Con el foco puesto se actualiza pero no se reorganiza: se cambia todo lo
     de cada entregable (nombre, estado, días, personas, fechas, marcas…), pero
     no se crea, no se mueve, no se cambia de nivel ni de padre, no se duplica
@@ -328,6 +359,7 @@ Un documento con una lista plana; el árbol sale del campo `padre`.
   "revision": 12,
   "personas": [{ "id": "ana", "nombre": "Ana", "libres": [{ "desde": "2027-01-04", "hasta": "2027-01-08", "parte": "dia" }] }],
   "tags": [{ "id": "diseno", "nombre": "Diseño", "color": "#8b5cf6" }],
+  "focos": [{ "id": "foco", "nombre": "Foco" }, { "id": "hoy", "nombre": "Hoy" }],
   "feriados": [{ "desde": "2026-12-25", "hasta": "2026-12-25", "parte": "dia" }],
   "entregables": [
     {
@@ -348,11 +380,11 @@ Un documento con una lista plana; el árbol sale del campo `padre`.
       "despriorizado": false,
       "privado": false,
       "separador": false,
-      "enFoco": false,
       "nota": "",
       "dependeDe": [],
       "asignados": ["ana"],
-      "tag": "diseno"
+      "tag": "diseno",
+      "focos": ["hoy"]
     }
   ],
   "repasos": [
@@ -381,11 +413,11 @@ Un documento con una lista plana; el árbol sale del campo `padre`.
 | `despriorizado` | booleano | Ya no se tiene que hacer. Sigue en su sitio, pero no cuenta. En una rama cubre todo lo que cuelga de ella. |
 | `privado` | booleano | Raíz privada: se esconde, con todo lo que cuelga de ella, mientras está puesto «Ocultar privadas». Solo puede ser `true` en una raíz. |
 | `separador` | booleano | Raíz con una barra debajo que la separa de la siguiente, para agrupar raíces a la vista. No cuenta en nada. Solo puede ser `true` en una raíz; si el archivo lo trae en otro sitio, se quita al leerlo. |
-| `enFoco` | booleano | Marcado para el foco: con el foco puesto se ve solo lo marcado y lo que cuelga de ello. No cuenta en nada. Una copia nace sin la marca. |
 | `nota` | texto | Lo que la página llama «Descripción»: ayuda memoria, con negrita (`**así**`) y viñetas (líneas que empiezan por `- `). |
 | `dependeDe` | lista de ids | Lo que tiene que estar hecho antes. |
 | `asignados` | lista de ids de personas | Quién se encarga. Vale en hojas y en ramas. |
 | `tag` | id de un tag o `null` | El tag que le da su color. Vale en hojas y en ramas, y no se hereda. |
+| `focos` | lista de ids de focos | Los focos en los que está marcado: con el foco puesto se ve solo lo marcado en el activo, lo que cuelga de ello y lo pendiente que lo bloquea. No cuenta en nada. Una copia nace sin ninguno. |
 
 Cada persona de `personas` tiene un `id` único, un `nombre` y sus días libres
 (`libres`). Los entregables la nombran por su id: por eso cambiarle el nombre
@@ -397,6 +429,12 @@ con `desde` no posterior a `hasta`. La parte vale para cada día del rango: la
 mañana es de 9am a 2pm y la tarde de 2pm a 6pm. Al leer se ordenan por
 `desde`; escritos a mano, sin `hasta` son un solo día y sin `parte`, el día
 entero. Un archivo sin ellos vale como sin feriados ni días libres.
+
+Cada foco de `focos` tiene un `id` único y un `nombre`; los entregables lo
+nombran por su id. Siempre hay al menos uno: un archivo sin la lista (o con
+ella vacía) recibe uno llamado «Foco», y lo que un archivo de antes marcaba con
+`"enFoco": true` pasa al primero al leerlo. Cuál es el activo y si está puesto
+es de la pantalla, no del archivo.
 
 Cada tag de `tags` tiene un `id` único, un `nombre` y un `color` escrito como
 `"#8b5cf6"`. Los entregables también lo nombran por su id: cambiarle el nombre
@@ -452,11 +490,13 @@ editar y el archivo no se toca.
 | Cuándo se hace la copia del día y cuántas se conservan | `servidor/almacen.js`, constante `COPIAS_QUE_SE_CONSERVAN` |
 | Qué dice la Ayuda | `public/vista-ayuda.js`, constante `SECCIONES` |
 | Qué muestra cada filtro y cómo busca la búsqueda | `lib/filtros.js` |
-| Qué se ve con el foco puesto (lo marcado y lo que cuelga de ello, con sus ancestros de contexto) | `lib/filtros.js`, funciones `idsDelFoco` y `alcanceDelFoco` |
+| En qué orden ofrece el buscador de «Depende de» y «Padre» y qué coincide | `lib/buscador.js`, funciones `ordenarPorCercania` y `buscarEntre`; cuántos pinta, `public/buscador.js`, constante `TOPE` |
+| Nombres de foco válidos; qué pasa al renombrar o eliminar un foco (el último no se elimina) y al quitar sus marcas; cómo se lee un archivo sin focos o con `enFoco` | `lib/focos.js` |
+| Qué se ve con el foco puesto (lo marcado en el foco activo y lo que cuelga de ello, lo que lo bloquea, y sus ancestros de contexto) | `lib/filtros.js`, funciones `idsDelFoco`, `dependenciasDelFoco` y `alcanceDelFoco` |
 | Qué no se puede hacer con el foco puesto | `public/piezas.js`, función `motivoParaNoReorganizar`, y `public/app.js`, constante `REORGANIZAN` |
-| Cuándo se quita solo el foco | `public/app.js`, función `revisarFoco` |
+| Cuándo se quita solo el foco; qué foco pasa a ser el activo si el suyo deja de existir | `public/app.js`, funciones `revisarFoco` y `recalcular` |
 | Orden de la lista «Para empezar» | `lib/filtros.js`, función `ordenarParaEmpezar` |
-| Qué hace falta para terminar un entregable y cuál es su cadena más larga | `lib/camino.js`, función `caminoHasta` |
+| Qué hace falta para terminar un entregable y cuál es su cadena más larga | `lib/camino.js`, funciones `pendientesNecesarios` y `caminoHasta` |
 | Nombres de persona válidos; qué pasa al renombrar o eliminar; qué cuenta como carga de una persona; cuándo se avisa de una persona repetida en trabajos paralelos | `lib/personas.js` |
 | Qué personas muestra cada entregable | `lib/sumas.js`, función `derivar` |
 | Nombres y colores de tag válidos; qué pasa al cambiar o eliminar un tag; qué colores ofrece la paleta y en qué orden se proponen para un tag nuevo | `lib/tags.js`, constante `PALETA` |
@@ -611,7 +651,7 @@ Las reglas en vigor:
 server.js      punto de entrada
 servidor/      HTTP y archivo de datos (app.js, almacen.js)
 lib/           lógica pura, compartida por el servidor, las pruebas y la página
-public/        la página: app.js (estado, guardado y barra), vista-gestion.js, vista-mapa.js, vista-gantt.js, vista-personas.js, vista-tags.js, vista-calendario.js, vista-nota.js, vista-repaso.js, vista-ayuda.js, piezas.js y dom.js
+public/        la página: app.js (estado, guardado y barra), vista-gestion.js, vista-mapa.js, vista-gantt.js, vista-personas.js, vista-tags.js, vista-calendario.js, vista-nota.js, vista-repaso.js, vista-ayuda.js, buscador.js, piezas.js y dom.js
 test/          pruebas con el runner de Node
 ejemplo/       datos inventados para probar
 datos/         tus datos y sus copias diarias en datos/copias/ (ignorada por git)

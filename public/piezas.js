@@ -11,22 +11,78 @@ import { h } from './dom.js';
 
 export const nombreDe = (entregable) => entregable.nombre.trim() || '(sin nombre)';
 
+// ---------------------------------------------------------------------------
+// Focos
+// ---------------------------------------------------------------------------
+//
+// Lo que se marca va siempre al foco activo (`ui.focoActivo`, que app.js
+// mantiene apuntando a uno que existe). Con un solo foco, la página habla
+// de «el foco», como antes de que hubiera varios; con más, nombra el activo.
+
+/** El foco activo: {id, nombre}. */
+export function focoActivo({ doc, ui }) {
+  return doc.focos.find((f) => f.id === ui.focoActivo) ?? doc.focos[0];
+}
+
+/** Cómo se nombra en las frases el foco activo: «foco» si es el único, su nombre entre comillas si hay más. */
+export function nombreDelFoco(estado) {
+  return estado.doc.focos.length > 1 ? `«${focoActivo(estado).nombre}»` : 'foco';
+}
+
+/** Si el entregable está marcado en el foco activo. */
+export const estaEnElFoco = (estado, id) => estado.derivados.indice.porId.get(id).focos.includes(estado.ui.focoActivo);
+
 /**
  * Cómo nombrar lo enfocado en las frases de una vista vacía: «lo que está en
- * foco» con el foco puesto (y algo marcado), o null.
+ * foco» (o «en «Hoy»») con el foco puesto y algo marcado en el activo, o null.
  */
-export function textoDelFoco({ ui, derivados }) {
-  return ui.focoPuesto && marcados(derivados.indice).length > 0 ? 'lo que está en foco' : null;
+export function textoDelFoco(estado) {
+  const { ui, derivados } = estado;
+  return ui.focoPuesto && marcados(derivados.indice, ui.focoActivo).length > 0 ? `lo que está en ${nombreDelFoco(estado)}` : null;
 }
 
 /** La marca del foco: en el botón de la fila, sin poner (◎) o puesta (◉); junto al nombre, solo puesta. */
 export const MARCA_DE_FOCO = { sin: '◎', con: '◉' };
 
-export const QUE_ES_EN_FOCO = 'Marcado para trabajar con él: con «Foco» puesto en la barra (Ctrl+Mayús+.), solo se ve lo marcado y lo que cuelga de ello.';
+/** Qué es marcar en un foco, para los títulos. `donde`: como lo da `nombreDelFoco`. */
+export const queEsEnFoco = (donde = 'foco') =>
+  `Marcado para trabajar con él: con ${donde === 'foco' ? '«Foco»' : donde} puesto en la barra (Ctrl+Mayús+.), solo se ve lo marcado, lo que cuelga de ello y lo pendiente que lo bloquea.`;
 
-/** Junto al nombre de lo marcado, en la fila, la tarjeta del Mapa y la fila del Gantt. Solo lo dice: se marca en la fila o en el detalle. */
-export function senalDeFoco() {
-  return h('span', { class: 'marca en-foco', role: 'img', title: 'En foco', 'aria-label': 'En foco' }, MARCA_DE_FOCO.con);
+/**
+ * Junto al nombre de lo marcado en el foco activo, en la fila, la tarjeta del
+ * Mapa y la fila del Gantt. Solo lo dice: se marca en la fila o en el detalle.
+ * Sin `estado` (la leyenda de la Ayuda), no nombra ningún foco.
+ */
+export function senalDeFoco(estado = null) {
+  const titulo = estado ? `En ${nombreDelFoco(estado)}` : 'En foco';
+  return h('span', { class: 'marca en-foco', role: 'img', title: titulo, 'aria-label': titulo }, MARCA_DE_FOCO.con);
+}
+
+/** La señal de lo que el foco trae por dependencia: de la familia de ◉ y más tenue que ella. */
+export const MARCA_POR_DEPENDENCIA = '◌';
+
+/** Cuántos nombres de lo marcado dice, como mucho, el título de esa señal; del resto, solo cuántos son. */
+const NOMBRES_EN_LA_SENAL = 3;
+
+/**
+ * Junto al nombre, en la fila, la tarjeta del Mapa y la fila del Gantt: ◉ si
+ * está marcado; si no, con el foco puesto, ◌ si está a la vista porque algo en
+ * foco lo espera (ver `dependenciasDelFoco`), con un título que dice a qué de
+ * lo marcado bloquea. Lo marcado que además bloquea a otro lleva solo ◉.
+ * @returns {Element|null}
+ */
+export function senalDelFoco(id, estado) {
+  const { derivados, filtrado } = estado;
+  const { porId } = derivados.indice;
+  if (estaEnElFoco(estado, id)) return senalDeFoco(estado);
+  const esperan = filtrado.porDependencia.get(id);
+  if (!esperan) return null;
+  const nombres = esperan.slice(0, NOMBRES_EN_LA_SENAL).map((otro) => `«${nombreDe(porId.get(otro))}»`);
+  const resto = esperan.length - nombres.length;
+  if (resto > 0) nombres.push(`${resto} más`);
+  const lista = nombres.length === 1 ? nombres[0] : `${nombres.slice(0, -1).join(', ')} y ${nombres.at(-1)}`;
+  const titulo = `Bloquea a lo que está en ${nombreDelFoco(estado)}: ${lista}.`;
+  return h('span', { class: 'marca por-dependencia', role: 'img', title: titulo, 'aria-label': titulo }, MARCA_POR_DEPENDENCIA);
 }
 
 /**

@@ -23,8 +23,13 @@
       <button type="button" data-filtro="para-empezar" title="Hojas pendientes que no esperan a nada, de más a menos urgentes">Para empezar</button>
     </div>
     <input type="search" id="buscar" class="buscar" placeholder="Buscar por nombre…" aria-label="Buscar por nombre" autocomplete="off" spellcheck="false">
-    <!-- Ver solo lo marcado o todo. El texto, el título y si está pulsado los pone app.js. -->
-    <button type="button" id="alternar-foco" class="filtro-persona filtro-foco" aria-pressed="false" disabled hidden>Foco</button>
+    <!-- El foco: el botón ve solo lo marcado en el foco activo o todo; la flecha abre su menú
+         (elegir el activo, quitar sus marcas, gestionar los focos). Lo de dentro lo pone app.js. -->
+    <div id="control-foco" class="control-foco" role="group" aria-label="Foco" hidden>
+      <button type="button" id="alternar-foco" class="filtro-persona filtro-foco" aria-pressed="false" disabled>Foco</button>
+      <button type="button" id="abrir-focos" class="filtro-persona abrir-focos" popovertarget="menu-focos" aria-haspopup="menu" aria-controls="menu-focos" aria-expanded="false" aria-label="Elegir el foco" title="Elegir el foco activo, quitar sus marcas o gestionar los focos">▾</button>
+      <div id="menu-focos" class="menu menu-de-focos" popover role="menu" aria-label="Focos"></div>
+    </div>
     <select id="filtro-persona" class="filtro-persona" aria-label="Filtrar por persona" title="Ver solo lo asignado a una persona" hidden></select>
     <label class="conmutador" title="Oculta lo hecho y lo despriorizado"><input type="checkbox" id="solo-pendientes"> Solo pendientes</label>
     <label class="conmutador" id="conmutador-privadas" title="Oculta las raíces privadas y todo lo que cuelga de ellas: no se ven ni cuentan en nada" hidden><input type="checkbox" id="ocultar-privadas"> Ocultar privadas</label>
@@ -39,7 +44,6 @@
         <button type="button" role="menuitem" id="abrir-tags" title="Crear tags con nombre y color, cambiarlos o eliminarlos">Tags</button>
         <button type="button" role="menuitem" id="abrir-calendario" title="Feriados y días libres de cada persona">Calendario</button>
         <button type="button" role="menuitem" id="exportar" title="Descargar todo el árbol en Markdown">Exportar</button>
-        <button type="button" role="menuitem" id="quitar-marcas" title="Desmarcar todo lo marcado para el foco, de una vez. Se deshace con Ctrl+Z.">Quitar todas las marcas</button>
         <hr class="menu-separador">
         <button type="button" role="menuitem" id="abrir-ayuda" title="Qué hace cada cosa y cómo se usa">Ayuda</button>
       </div>
@@ -77,6 +81,10 @@
 
   <dialog id="dialogo-personas" class="dialogo dialogo-personas" aria-label="Personas">
     <div id="personas-cuerpo"></div>
+  </dialog>
+
+  <dialog id="dialogo-focos" class="dialogo dialogo-personas" aria-label="Focos">
+    <div id="focos-cuerpo"></div>
   </dialog>
 
   <dialog id="dialogo-tags" class="dialogo dialogo-tags" aria-label="Tags">

@@ -6,6 +6,10 @@
     { "id": "luis", "nombre": "Luis" },
     { "id": "marta", "nombre": "Marta" }
   ],
+  "focos": [
+    { "id": "foco", "nombre": "Foco" },
+    { "id": "comite", "nombre": "Comité" }
+  ],
   "feriados": [
     { "desde": "2026-12-25", "hasta": "2026-12-25", "parte": "dia" },
     { "desde": "2027-01-01", "hasta": "2027-01-01", "parte": "dia" }
@@ -13,19 +17,19 @@
   "entregables": [
     { "id": "web", "padre": null, "nombre": "Renovación del sitio web", "criticidad": "alta", "urgencia": "media", "dias": 30, "paralelizable": true, "fechaTentativa": "2027-03-31T18:00", "desgloseIncompleto": true, "separador": true, "nota": "Datos inventados para probar la herramienta." },
     { "id": "web-contenido", "padre": "web", "nombre": "Contenido", "urgencia": "media", "asignados": ["marta"] },
-    { "id": "web-textos", "padre": "web-contenido", "nombre": "Reescribir los textos de las páginas principales", "urgencia": "media", "dias": 6, "estimacionInicial": 8, "revisadoEl": "2026-12-09T17:30", "paralelizable": true, "fechaTentativa": "2027-01-15T14:00", "asignados": ["marta"] },
+    { "id": "web-textos", "padre": "web-contenido", "nombre": "Reescribir los textos de las páginas principales", "urgencia": "media", "dias": 6, "estimacionInicial": 8, "revisadoEl": "2026-12-09T17:30", "paralelizable": true, "fechaTentativa": "2027-01-15T14:00", "asignados": ["marta"], "focos": ["foco", "comite"] },
     { "id": "web-fotos", "padre": "web-contenido", "nombre": "Sesión de fotos del equipo", "urgencia": "baja", "dias": 2, "hecho": true, "asignados": ["luis"] },
     { "id": "web-video", "padre": "web-contenido", "nombre": "Vídeo de presentación", "urgencia": "baja", "dias": 5, "despriorizado": true, "nota": "Se cayó del alcance: este año no hay presupuesto." },
     { "id": "web-diseno", "padre": "web", "nombre": "Diseño", "urgencia": "alta" },
     { "id": "web-maqueta", "padre": "web-diseno", "nombre": "Maqueta de la portada", "urgencia": "alta", "dias": 4, "paralelizable": true, "fechaTentativa": "2027-01-08T09:00", "asignados": ["ana"] },
-    { "id": "web-estilos", "padre": "web-diseno", "nombre": "Guía de estilos", "urgencia": "media", "tamano": "pequeno", "dependeDe": ["web-maqueta"], "asignados": ["ana", "luis"] },
+    { "id": "web-estilos", "padre": "web-diseno", "nombre": "Guía de estilos", "urgencia": "media", "tamano": "pequeno", "dependeDe": ["web-maqueta"], "asignados": ["ana", "luis"], "focos": ["foco"] },
     { "id": "web-publicacion", "padre": "web", "nombre": "Publicación", "urgencia": "baja", "dias": 3, "dependeDe": ["web-contenido", "web-diseno"], "nota": "**Antes de publicar:**\n- Redirigir las direcciones antiguas.\n- Avisar a soporte:\n  - con **dos días** de margen.\n\nSe publica fuera del horario de oficina." },
 
     { "id": "mudanza", "padre": null, "nombre": "Mudanza de oficina", "criticidad": "media", "urgencia": "baja", "dias": 15, "paralelizable": true, "inicio": "2027-01-04", "nota": "No se puede empezar hasta después de las fiestas." },
     { "id": "mudanza-inventario", "padre": "mudanza", "nombre": "Inventario de equipos", "urgencia": "baja", "dias": 2, "paralelizable": true, "asignados": ["luis"] },
     { "id": "mudanza-red", "padre": "mudanza", "nombre": "Red e internet en el local nuevo", "criticidad": "alta", "urgencia": "media", "nota": "Sin red no trabaja nadie: por eso sube a Alta." },
     { "id": "mudanza-red-proveedor", "padre": "mudanza-red", "nombre": "Contratar al proveedor", "urgencia": "media", "dias": 1, "paralelizable": true, "asignados": ["ana"] },
-    { "id": "mudanza-red-cableado", "padre": "mudanza-red", "nombre": "Cableado y puntos de acceso", "urgencia": "baja", "tamano": "minimo", "dependeDe": ["mudanza-red-proveedor"] },
+    { "id": "mudanza-red-cableado", "padre": "mudanza-red", "nombre": "Cableado y puntos de acceso", "urgencia": "baja", "tamano": "minimo", "dependeDe": ["mudanza-red-proveedor"], "focos": ["comite"] },
     { "id": "mudanza-traslado", "padre": "mudanza", "nombre": "Traslado de muebles", "urgencia": "baja", "dias": 3, "dependeDe": ["mudanza-inventario"] },
 
     { "id": "boletin", "padre": null, "nombre": "Boletín interno", "criticidad": "baja", "urgencia": "baja", "tamano": "minimo" }

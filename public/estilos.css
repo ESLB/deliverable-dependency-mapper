@@ -122,8 +122,15 @@ button.peligro:hover:not(:disabled) { background: var(--alta); color: #fff; }
 .filtro-persona.activo { border-color: var(--acento); background: var(--acento-suave); font-weight: 600; }
 /* El foco: un botón con la forma del selector de persona. Puesto, se nota como
    un filtro activo: lo que se ve no es todo. */
-.barra .filtro-foco { padding: 5px 9px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.barra .filtro-foco { max-width: none; padding: 5px 9px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .barra .filtro-foco[aria-pressed="true"] { border-color: var(--acento); background: var(--acento-suave); color: var(--tinta); font-weight: 600; }
+/* Con la flecha de su menú pegada: los dos son un solo control, con un borde en medio. */
+.control-foco { display: inline-flex; }
+.control-foco .filtro-foco { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.barra .abrir-focos { padding: 5px 6px; border-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; color: var(--tinta-2); }
+.barra .abrir-focos[aria-expanded="true"] { background: var(--superficie-2); }
+/* Un nombre de foco largo se recorta; entero, en el título. La cuenta no se corta nunca. */
+.foco-nombre { display: inline-block; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; }
 
 .conmutador { display: inline-flex; align-items: center; gap: 5px; color: var(--tinta-2); cursor: pointer; }
 /* Mientras oculta algo se nota: lo que se ve no es todo. */
@@ -163,6 +170,17 @@ button.peligro:hover:not(:disabled) { background: var(--alta); color: #fff; }
 .menu button:is(:hover, :focus-visible):not(:disabled) { background: var(--acento-suave); }
 .menu button:focus-visible { outline-offset: -2px; }
 .menu-separador { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--linea); }
+/* Menú del foco: cada foco con su cuenta a la derecha, y una ✓ en el activo. */
+.menu-de-focos { min-width: 200px; max-width: 320px; }
+.menu-foco { display: flex; align-items: baseline; gap: 10px; }
+.menu-foco::before { content: ""; flex: none; width: 1em; color: var(--acento); font-weight: 700; }
+.menu-foco[aria-checked="true"]::before { content: "✓"; }
+.menu-foco[aria-checked="true"] { font-weight: 600; }
+.menu-foco .foco-nombre { flex: 1; min-width: 0; max-width: none; }
+.menu .foco-nombre { max-width: 16em; }
+/* «Quitar las marcas de «…»», en una línea: si no cabe, se recorta el nombre. */
+.menu-quitar { display: flex; gap: 0.3em; white-space: nowrap; }
+.menu-foco-cuenta { flex: none; margin-left: auto; color: var(--tinta-2); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 
 /* --- Resumen -------------------------------------------------------------- */
 
@@ -231,6 +249,8 @@ button.peligro:hover:not(:disabled) { background: var(--alta); color: #fff; }
 .marca.hecho { padding: 0 2px; background: transparent; color: var(--hecho); font-size: 13px; font-weight: 700; line-height: 1.3; }
 /* Marcado para el foco. Como la ✓, solo lo dice: discreta, del color del acento. */
 .marca.en-foco { padding: 0 2px; background: transparent; color: var(--acento); font-size: 13px; line-height: 1.3; }
+/* Traído al foco porque algo en foco lo espera: un aro punteado, más tenue que ◉, del color de las dependencias. */
+.marca.por-dependencia { padding: 0 2px; background: transparent; color: var(--dependencia); font-size: 13px; line-height: 1.3; }
 .marca.fecha { color: var(--tinta); font-variant-numeric: tabular-nums; }
 /* Fecha a la que algo pendiente no llega, o que ya pasó. Donde hay sitio lo dice también con texto. */
 .marca.fecha:is(.vencida, .no-llega) { color: var(--alta); background: transparent; box-shadow: inset 0 0 0 1px var(--alta); font-weight: 600; }
@@ -480,6 +500,10 @@ main { flex: 1; min-height: 0; display: flex; gap: 12px; align-items: stretch; p
 .casilla-de-estado.de-hecho.activa { border-color: var(--hecho); color: var(--hecho); font-weight: 600; }
 .casilla-de-estado.de-despriorizado.activa { font-style: italic; border-style: dashed; }
 .casilla-de-estado.de-foco.activa { border-color: var(--acento); color: var(--acento); font-weight: 600; }
+/* Con varios focos, una casilla por foco: las de nombre largo se recortan, y se envuelven en varias líneas. */
+.focos-campos { gap: 6px 8px; }
+.focos-campos .casilla-de-estado { max-width: 100%; min-width: 0; }
+.casilla-nombre { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ayuda { margin: 4px 0 0; color: var(--tinta-2); font-size: 12px; }
 .detalle .nombre, .detalle .dias, .selector { border-color: var(--linea-fuerte); background: var(--superficie); }
 .selector { width: 100%; }
@@ -497,6 +521,36 @@ main { flex: 1; min-height: 0; display: flex; gap: 12px; align-items: stretch; p
 .dependencia-estado.hecha { color: var(--hecho); }
 .dependencia-estado.pendiente { color: var(--aviso); background: var(--aviso-suave); font-weight: 600; }
 .dependencia-estado.despriorizada { color: var(--tinta-2); font-style: italic; }
+/* Buscador de «Depende de» y «Padre» (ver public/buscador.js). La lista va fija
+   sobre la página, con el ancho del campo y colocada por la página: dentro del
+   detalle la recortaría su barra, y con el detalle debajo apenas tendría alto. */
+.buscador-campo { text-overflow: ellipsis; }
+.buscador-campo:focus { border-color: var(--acento); outline: none; }
+.buscador-campo::placeholder { color: var(--tinta-2); opacity: 0.85; }
+.buscador-desplegable {
+  position: fixed;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--linea-fuerte);
+  border-radius: 6px;
+  background: var(--superficie);
+  box-shadow: var(--sombra);
+  font-size: 13px;
+}
+.buscador-lista { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 3px; list-style: none; }
+.buscador-opcion { display: flex; flex-direction: column; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
+.buscador-opcion:hover { background: var(--superficie-2); }
+.buscador-opcion.resaltada { background: var(--acento-suave); }
+.buscador-opcion.fija { color: var(--tinta-2); font-style: italic; }
+.buscador-linea { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.buscador-nombre { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.buscador-opcion.apagada .buscador-nombre { color: var(--tinta-2); }
+.buscador-situacion { flex: none; margin-left: auto; color: var(--tinta-2); font-size: 11.5px; font-style: italic; }
+.buscador-ruta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tinta-2); font-size: 11.5px; }
+.buscador-nota { flex: none; margin: 0; padding: 6px 11px; color: var(--tinta-2); font-size: 12px; font-style: italic; }
+.buscador-lista + .buscador-nota { border-top: 1px solid var(--linea); }
 /* Camino hasta terminarlo */
 .camino-linea { margin: 0 0 2px; }
 .camino-linea + .ayuda { margin: 0 0 6px; }

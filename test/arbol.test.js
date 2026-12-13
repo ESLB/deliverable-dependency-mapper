@@ -14,6 +14,7 @@ import {
   documentoVacio,
   duplicar,
   eliminar,
+  erroresDeDependencias,
   indexar,
   meterUnNivel,
   mover,
@@ -121,18 +122,18 @@ test('normalizar: rellena los campos opcionales omitidos', () => {
     despriorizado: false,
     privado: false,
     separador: false,
-    enFoco: false,
     nota: '',
     dependeDe: [],
     asignados: [],
     tag: null,
+    focos: [],
   });
   assert.deepEqual(normal.personas, [], 'un documento sin personas vale como una lista vacía');
   assert.deepEqual(normal.tags, [], 'un documento sin tags vale como una lista vacía');
   assert.deepEqual(normal.repasos, [], 'un documento sin repasos vale como una lista vacía');
   assert.equal(normal.fotoDeRepaso, null);
   assert.deepEqual(normal.feriados, [], 'un documento sin feriados vale como una lista vacía');
-  assert.deepEqual(documentoVacio(), { version: 1, revision: 0, personas: [], tags: [], feriados: [], entregables: [], repasos: [], fotoDeRepaso: null });
+  assert.deepEqual(documentoVacio(), { version: 1, revision: 0, personas: [], tags: [], focos: [{ id: 'foco', nombre: 'Foco' }], feriados: [], entregables: [], repasos: [], fotoDeRepaso: null });
 });
 
 test('validar: la estimación inicial, el momento de la revisión y la marca de paralelizable', () => {
@@ -227,6 +228,45 @@ test('candidatos: a padre excluye al subárbol; a dependencia excluye lo que rom
   // «a1» no puede depender de su padre, de su hijo ni de «a2», que ya depende de él.
   assert.deepEqual(candidatosADependencia(lista, 'a1'), ['b']);
   assert.deepEqual(candidatosADependencia(lista, 'a2'), ['a1x', 'b']);
+});
+
+test('candidatosADependencia: da lo mismo que probar uno por uno y validar, en árboles al azar', () => {
+  // La cuenta de una pasada contra la regla tal cual: agregar cada uno y validar.
+  const probandoUnoPorUno = (lista, id) => {
+    const e = lista.find((x) => x.id === id);
+    return lista
+      .filter((otro) => otro.id !== id && !e.dependeDe.includes(otro.id))
+      .filter((otro) => {
+        const prueba = lista.map((x) => (x.id === id ? { ...x, dependeDe: [...x.dependeDe, otro.id] } : x));
+        return erroresDeDependencias(indexar(prueba)).length === 0;
+      })
+      .map((otro) => otro.id);
+  };
+  // Generador con semilla, para que un fallo se pueda repetir.
+  let semilla = 7;
+  const azar = (n) => {
+    semilla = (semilla * 1103515245 + 12345) % 2 ** 31;
+    return semilla % n;
+  };
+  for (let vuelta = 0; vuelta < 40; vuelta++) {
+    let lista = [];
+    for (let i = 0; i < 14; i++) {
+      const padre = i === 0 || azar(4) === 0 ? null : `e${azar(i)}`;
+      lista.push(completar({ id: `e${i}`, padre, nombre: `E${i}` }));
+    }
+    lista = normalizar({ entregables: lista }).entregables;
+    // Dependencias al azar, solo las que dejan el documento válido.
+    for (let intento = 0; intento < 12; intento++) {
+      const id = `e${azar(14)}`;
+      const otro = `e${azar(14)}`;
+      try {
+        lista = agregarDependencia(lista, id, otro);
+      } catch {
+        // No valía: se prueba otra.
+      }
+    }
+    for (const { id } of lista) assert.deepEqual(candidatosADependencia(lista, id), probandoUnoPorUno(lista, id), `vuelta ${vuelta}, ${id}`);
+  }
 });
 
 test('mover: pasa de largo a los hermanos ocultos', () => {
