@@ -19,7 +19,7 @@ import { ordenarPersonas } from '/lib/personas.js';
 import { raicesConBarraEncima } from '/lib/separadores.js';
 import { formatoDias } from '/lib/sumas.js';
 import { h, pintarEn, s } from './dom.js';
-import { atajoDePlegado, nombreDe, rutaDe, textoDelFoco } from './piezas.js';
+import { atajoDePlegado, nombreDe, rutaDe, senalDeFoco, textoDelFoco } from './piezas.js';
 
 export const MODOS_DEL_GANTT = ['entregable', 'persona'];
 export const ESCALAS_DEL_GANTT = Object.keys(ESCALAS);
@@ -392,6 +392,7 @@ export function crearGantt(seccion, { acciones }) {
       },
       alternador,
       h('div', { class: 'gantt-textos' }, h('span', { class: 'gantt-titulo' }, nombreDe(e)), debajo && h('span', { class: 'gantt-debajo' }, debajo)),
+      e.enFoco && senalDeFoco(),
     );
   }
 

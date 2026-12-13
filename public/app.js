@@ -1,9 +1,9 @@
 // Estado de la página, carga y guardado, y la barra superior. Las vistas
 // reciben el estado y un conjunto de acciones; ninguna toca los datos por su cuenta.
 
-import { actualizar, agregarDependencia, ancestros, cambiarPadre, crear, crearDetrasDe, descendientes, duplicar, eliminar, indexar, meterUnNivel, mover, nuevoId, quitarDependencia, sacarUnNivel } from '/lib/arbol.js';
+import { actualizar, agregarDependencia, ancestros, cambiarPadre, crear, crearDetrasDe, descendientes, duplicar, eliminar, indexar, meterUnNivel, mover, nuevoId, quitarDependencia, quitarMarcas, sacarUnNivel } from '/lib/arbol.js';
 import { agregarFeriado, calendarioDe, quitarFeriado } from '/lib/calendario.js';
-import { FILTROS, ajustarFoco, filtrar, hayFiltro, idsDelFoco } from '/lib/filtros.js';
+import { FILTROS, alcanceDelFoco, filtrar, hayFiltro, marcados } from '/lib/filtros.js';
 import { momentoLocal } from '/lib/fechas.js';
 import { anotarCambio, cerrarGrupo, deshacer, historialVacio, primeroQueReaparece, rehacer } from '/lib/historial.js';
 import { exportarMarkdown } from '/lib/markdown.js';
@@ -12,12 +12,11 @@ import { plazosDe } from '/lib/plazo.js';
 import { documentoSinPrivados, esRaizPrivada, idsPrivados } from '/lib/privado.js';
 import { anotarDias, anotarRepaso, darPorRevisado, hojasPorRepasar } from '/lib/repaso.js';
 import { CRITICIDAD_RAIZ_NUEVA } from '/lib/reglas.js';
-import { raicesConBarraEncima } from '/lib/separadores.js';
 import { resumenes } from '/lib/resumen.js';
 import { derivar, formatoDias, pendientesQueCuelgan } from '/lib/sumas.js';
 import { agregarTag, cambiarTag, eliminarTag, ponerTag } from '/lib/tags.js';
 import { h, pintarEn } from './dom.js';
-import { nombreDe, plegadoDeTodo } from './piezas.js';
+import { atajoDeFoco, motivoParaNoReorganizar, nombreDe, plegadoDeTodo } from './piezas.js';
 import { pintarDetalle, pintarTabla } from './vista-gestion.js';
 import { ESCALAS_DEL_GANTT, MODOS_DEL_GANTT, crearGantt } from './vista-gantt.js';
 import { crearMapa } from './vista-mapa.js';
@@ -100,16 +99,16 @@ function cargarUi() {
   // `detalleAbierto`: si en el detalle está abierto el plegable con la criticidad, la urgencia, los días y las fechas.
   // `detalleEscondido`: si el panel de detalle está escondido tras su pestaña, en todas las vistas.
   // `modoGantt` y `escalaGantt`: cómo agrupa el Gantt sus filas y cuánto tiempo cabe en la pantalla.
-  // `foco`: los ids de las raíces que se ven, o [] para ver todas (ver `idsDelFoco`).
-  // Se recuerda, a diferencia de la persona: es dónde se está trabajando. Lo que ya no vale lo quita `recalcular`.
-  const ui = { vista: 'gestion', filtro: 'todos', busqueda: '', persona: '', foco: [], soloPendientes: false, ocultarPrivadas: false, detalleAbierto: false, detalleEscondido: false, colapsadosGestion: new Set(), colapsadosMapa: new Set(), modoGantt: 'entregable', escalaGantt: 'semanas' };
+  // `focoPuesto`: si se ve solo lo marcado (ver `idsDelFoco`). Las marcas son datos, van en el
+  // archivo; esto se recuerda aquí, a diferencia de la persona: es cómo se está trabajando.
+  // Si ya no queda nada marcado lo quita `recalcular`. Un `foco` guardado por una versión
+  // anterior (las raíces elegidas) se ignora.
+  const ui = { vista: 'gestion', filtro: 'todos', busqueda: '', persona: '', focoPuesto: false, soloPendientes: false, ocultarPrivadas: false, detalleAbierto: false, detalleEscondido: false, colapsadosGestion: new Set(), colapsadosMapa: new Set(), modoGantt: 'entregable', escalaGantt: 'semanas' };
   try {
     const guardada = JSON.parse(localStorage.getItem(CLAVE_UI)) ?? {};
     if (VISTAS.includes(guardada.vista)) ui.vista = guardada.vista;
     if (FILTROS.includes(guardada.filtro)) ui.filtro = guardada.filtro;
-    // Antes el foco era un solo id ('' sin foco): se lee como una lista de uno.
-    const foco = typeof guardada.foco === 'string' ? [guardada.foco] : guardada.foco;
-    if (Array.isArray(foco)) ui.foco = [...new Set(foco.filter((id) => typeof id === 'string' && id !== ''))];
+    ui.focoPuesto = guardada.focoPuesto === true;
     ui.soloPendientes = guardada.soloPendientes === true;
     // Se recuerda: recargar la página mientras se comparte la pantalla no debe enseñar lo privado.
     ui.ocultarPrivadas = guardada.ocultarPrivadas === true;
@@ -164,9 +163,10 @@ function mostrarGuardado(situacion) {
 
 /**
  * Rehace todo lo que sale del documento tras un cambio de los datos o de lo que se oculta.
- * @returns {string|null} el aviso de lo que cambió solo en el foco (ver `revisarFoco`), para mostrarlo, o null
+ * `siQuedaFuera`: qué hacer si lo seleccionado queda fuera del foco (ver `revisarFoco`).
+ * @returns {string|null} el aviso de lo que cambió solo en el foco, para mostrarlo, o null
  */
-function recalcular() {
+function recalcular({ siQuedaFuera = 'deseleccionar' } = {}) {
   estado.ocultos = estado.ui.ocultarPrivadas ? idsPrivados(estado.doc.entregables) : new Set();
   estado.docALaVista = documentoSinPrivados(estado.doc, estado.ocultos);
   estado.derivados = derivar(estado.docALaVista.entregables);
@@ -175,43 +175,43 @@ function recalcular() {
   if (!estado.nombresDePersonas.has(estado.ui.persona)) estado.ui.persona = '';
   estado.tags = new Map(estado.doc.tags.map((tag) => [tag.id, tag]));
   if (estado.seleccion && !estado.derivados.porId.has(estado.seleccion)) estado.seleccion = null;
-  const avisoDeFoco = revisarFoco();
+  const avisoDeFoco = revisarFoco(siQuedaFuera);
   estado.filtrado = filtrar(estado.derivados, estado.ui);
   if (recienCreado && !estado.derivados.porId.has(recienCreado.id)) recienCreado = null;
   return avisoDeFoco;
 }
 
-/**
- * Pone al día el foco (ver `ajustarFoco`): salen las raíces que ya no están a
- * la vista o dejaron de serlo, y si lo seleccionado quedó fuera (una raíz
- * nueva, algo que se movió a otra raíz, lo que vuelve al deshacer…) entra su
- * raíz. Con menos de dos raíces no hay foco: es cuando su control desaparece.
- * @returns {string|null} el aviso, si hay algo que explicar; si una raíz se eliminó u ocultó, ya lo explica quien lo hizo
- */
-function revisarFoco() {
-  if (estado.ui.foco.length === 0) return null;
-  const { indice } = estado.derivados;
-  if (indice.hijos.get(null).length < 2) {
-    estado.ui.foco = [];
-    return null;
-  }
-  const { foco, quitados, sumado } = ajustarFoco(indice, estado.ui.foco, { seleccion: estado.seleccion, soloRaices: true });
-  estado.ui.foco = foco;
-  if (sumado !== null) {
-    const sumada = avisoDeRaizSumada(sumado, estado.seleccion);
-    return sumada && `${sumada}, para mostrar el entregable.`;
-  }
-  const yaNoEsRaiz = quitados.find((id) => indice.porId.has(id));
-  return foco.length === 0 && yaNoEsRaiz ? `Se ven todas las raíces: «${nombreDe(indice.porId.get(yaNoEsRaiz))}» ya no es una raíz.` : null;
-}
+const AVISO_SIN_MARCAS = 'Ya no queda nada marcado: se quitó el foco.';
+const AVISO_FOCO_QUITADO = 'Se quitó el foco para mostrar el entregable.';
 
 /**
- * Qué decir, sin el punto final, cuando el foco suma `raiz` para mostrar `id`.
- * Si es `id` mismo (una raíz nueva, algo que pasó a ser raíz), se ve dónde
- * está: null, nada que explicar.
+ * Que nadie se quede mirando una pantalla sin lo que toca. Con el foco puesto:
+ *
+ * - Si ya no queda nada marcado a la vista (se desmarcó lo último, o lo
+ *   marcado quedó oculto con «Ocultar privadas»), el foco se quita solo.
+ * - Si lo seleccionado queda fuera de lo que deja ver el foco: con
+ *   'deseleccionar' deja de estar seleccionado (es lo que pasa al desmarcar
+ *   algo, que desaparece de la vista a propósito); con 'quitar', el foco se
+ *   quita (lo que vuelve al deshacer debe verse). Nunca se marca nada solo:
+ *   marcar es un dato.
+ *
+ * @param {'deseleccionar'|'quitar'} siQuedaFuera
+ * @returns {string|null} el aviso, si hay algo que explicar
  */
-function avisoDeRaizSumada(raiz, id) {
-  return raiz === id ? null : `Ahora también se ve «${nombreDe(estado.derivados.indice.porId.get(raiz))}»`;
+function revisarFoco(siQuedaFuera) {
+  if (!estado.ui.focoPuesto) return null;
+  const alcance = alcanceDelFoco(estado.derivados.indice);
+  if (alcance === null) {
+    estado.ui.focoPuesto = false;
+    return AVISO_SIN_MARCAS;
+  }
+  if (estado.seleccion === null || alcance.has(estado.seleccion)) return null;
+  if (siQuedaFuera === 'deseleccionar') {
+    estado.seleccion = null;
+    return null;
+  }
+  estado.ui.focoPuesto = false;
+  return AVISO_FOCO_QUITADO;
 }
 
 async function cargar() {
@@ -383,19 +383,18 @@ function expandirHasta(id, { enElMapa = false } = {}) {
 
 /**
  * Si el foco, los filtros o la búsqueda esconden al entregable, lo deja a la
- * vista. Al foco se le suma su raíz (ver `ajustarFoco`): con eso puede bastar.
- * Si no, se quitan los filtros, la búsqueda y la persona.
- * @returns {string|null} el aviso de lo que cambió, para mostrarlo, o null si no hizo falta o se explica solo
+ * vista. Si lo esconde el foco, se quita (no se marca nada: marcar es un dato).
+ * Si con eso no basta, se quitan los filtros, la búsqueda y la persona.
+ * @returns {string|null} el aviso de lo que cambió, para mostrarlo, o null si no hizo falta
  */
 function asegurarVisible(id) {
   if (estado.filtrado.visibles.has(id)) return null;
-  const { foco, sumado } = ajustarFoco(estado.derivados.indice, estado.ui.foco, { seleccion: id });
-  let conFoco = null;
-  if (sumado !== null) {
-    estado.ui.foco = foco;
+  let sinFoco = false;
+  if (estado.ui.focoPuesto && !alcanceDelFoco(estado.derivados.indice)?.has(id)) {
+    estado.ui.focoPuesto = false;
+    sinFoco = true;
     estado.filtrado = filtrar(estado.derivados, estado.ui);
-    conFoco = avisoDeRaizSumada(sumado, id);
-    if (estado.filtrado.visibles.has(id)) return conFoco && `${conFoco}, para mostrar el entregable.`;
+    if (estado.filtrado.visibles.has(id)) return AVISO_FOCO_QUITADO;
   }
   const habia = hayFiltro(estado.ui);
   estado.ui.filtro = 'todos';
@@ -404,7 +403,7 @@ function asegurarVisible(id) {
   if (!estado.derivados.porId.get(id).pendiente) estado.ui.soloPendientes = false;
   estado.filtrado = filtrar(estado.derivados, estado.ui);
   const quitado = habia ? 'se quitaron los filtros y la búsqueda' : 'se quitó «Solo pendientes»';
-  return conFoco ? `${conFoco}, y ${quitado} para mostrar el entregable.` : `${quitado[0].toUpperCase()}${quitado.slice(1)} para mostrar el entregable.`;
+  return sinFoco ? `Se quitó el foco y ${quitado} para mostrar el entregable.` : `${quitado[0].toUpperCase()}${quitado.slice(1)} para mostrar el entregable.`;
 }
 
 /**
@@ -412,7 +411,7 @@ function asegurarVisible(id) {
  * como hermano de ese, justo detrás; si no, como último hijo de `padre`.
  */
 function crearEntregable(padre, { detrasDe = null } = {}) {
-  if (estado.bloqueo || !estado.doc) return;
+  if (estado.bloqueo || !estado.doc || noSeReorganiza()) return;
   const id = nuevoId(estado.doc.entregables);
   const datos = { id, padre, criticidad: padre === null ? CRITICIDAD_RAIZ_NUEVA : null };
   const antes = { docAntes: estado.doc, historialAntes: historial, seleccionAntes: estado.seleccion };
@@ -426,6 +425,28 @@ function crearEntregable(padre, { detrasDe = null } = {}) {
   const aviso = asegurarVisible(id);
   if (aviso) avisar(aviso);
   programarPintado({ foco: `fila:${id}:nombre`, mostrar: id });
+}
+
+/** Lo que se dice al pulsar «Foco» o Ctrl+Mayús+. sin nada marcado; también es el título del botón. */
+const SIN_MARCAS = 'Todavía no hay nada marcado. Marca lo que quieras ver con ◎ en su fila, con Ctrl+. en su fila o con «En foco» en su detalle.';
+
+/** Cuándo se dijo por última vez que no se reorganiza: para no repetirlo en ráfaga. */
+let ultimoAvisoDeNoReorganizar = 0;
+
+/**
+ * La regla de `motivoParaNoReorganizar`, para las acciones: si no se puede,
+ * lo dice (una vez cada pocos segundos, aunque se insista con el teclado) y
+ * devuelve true. Los botones ya están deshabilitados; esto cubre los atajos
+ * y cualquier otro camino (ver `REORGANIZAN`).
+ */
+function noSeReorganiza() {
+  const motivo = motivoParaNoReorganizar(estado);
+  if (!motivo) return false;
+  const ahora = Date.now();
+  const aLaVista = !$('tostada').hidden && $('tostada').textContent === motivo;
+  if (!aLaVista || ahora - ultimoAvisoDeNoReorganizar > 3000) avisar(motivo);
+  ultimoAvisoDeNoReorganizar = ahora;
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -586,7 +607,7 @@ function volverAOtroDocumento(paso, hecho, nada) {
   historial = resultado.historial;
   estado.doc = resultado.doc;
   recienCreado = null;
-  const avisoDeFoco = recalcular();
+  const avisoDeFoco = recalcular({ siQuedaFuera: 'quitar' });
   marcarSucio();
   const vuelve = primeroQueReaparece(antes, estado.doc.entregables);
   // Con «Ocultar privadas» puesto, lo que vuelve puede ser privado: entonces no se ve.
@@ -734,15 +755,44 @@ const acciones = {
     mutar((lista) => actualizar(lista, id, { hecho }));
   },
 
+  /** Marca o desmarca el entregable para el foco. Con el foco puesto, desmarcarlo lo hace desaparecer de la vista (ver `revisarFoco`). */
+  marcarEnFoco(id, enFoco) {
+    if (!estado.derivados?.porId.has(id)) return;
+    mutar((lista) => actualizar(lista, id, { enFoco }));
+  },
+
   /**
-   * Deja a la vista solo esas raíces (`[]`: todas). Lo seleccionado que queda
-   * fuera deja de estarlo: el detalle no debe enseñar algo que no está en
-   * pantalla, y el próximo cambio volvería a sumar su raíz (ver `revisarFoco`).
+   * Pone o quita el foco: el botón de la barra y Ctrl+Mayús+. Al ponerlo se
+   * despliega lo que lleva a cada marcado, para que se vea lo que toca, y lo
+   * seleccionado que queda fuera deja de estarlo: el detalle no debe enseñar
+   * algo que no está en pantalla.
    */
-  enfocar(foco) {
-    const seVe = idsDelFoco(estado.derivados.indice, foco);
-    if (seVe && estado.seleccion !== null && !seVe.has(estado.seleccion)) estado.seleccion = null;
-    cambiarUi({ foco });
+  alternarFoco() {
+    if (!estado.doc) return;
+    if (estado.ui.focoPuesto) {
+      cambiarUi({ focoPuesto: false });
+      return;
+    }
+    const { indice } = estado.derivados;
+    const alcance = alcanceDelFoco(indice);
+    if (alcance === null) {
+      avisar(SIN_MARCAS);
+      return;
+    }
+    for (const id of marcados(indice)) expandirHasta(id, { enElMapa: true });
+    if (estado.seleccion !== null && !alcance.has(estado.seleccion)) estado.seleccion = null;
+    cambiarUi({ focoPuesto: true });
+  },
+
+  /** Quita todas las marcas a la vista (lo privado oculto no se toca): un solo paso de deshacer, y el aviso lo ofrece. */
+  quitarTodasLasMarcas() {
+    if (!estado.doc) return;
+    const ids = marcados(estado.derivados.indice);
+    if (ids.length === 0) return;
+    const conFoco = estado.ui.focoPuesto;
+    if (!mutar((lista) => quitarMarcas(lista, ids))) return;
+    const marcas = ids.length === 1 ? 'la marca' : `las ${ids.length} marcas`;
+    avisar(`Se ${ids.length === 1 ? 'quitó' : 'quitaron'} ${marcas}${conFoco ? ' y el foco' : ''}.`, { conDeshacer: true });
   },
 
   /** Marca o desmarca una raíz como privada. */
@@ -1050,6 +1100,18 @@ const acciones = {
   avisar: (mensaje) => avisar(mensaje),
 };
 
+/**
+ * Las acciones que cambian la forma del árbol: crear, mover, cambiar de nivel o
+ * de padre, duplicar y eliminar. Con el foco puesto no hacen nada más que
+ * avisar (ver `noSeReorganiza`); «+ Raíz» e Intro pasan por `crearEntregable`,
+ * que mira lo mismo.
+ */
+const REORGANIZAN = ['crearHijo', 'crearHijoConTeclado', 'mover', 'moverConTeclado', 'meterUnNivel', 'sacarUnNivel', 'cambiarPadre', 'duplicar', 'eliminar'];
+for (const nombre of REORGANIZAN) {
+  const accion = acciones[nombre];
+  acciones[nombre] = (...argumentos) => (noSeReorganiza() ? undefined : accion(...argumentos));
+}
+
 // ---------------------------------------------------------------------------
 // Pintado
 // ---------------------------------------------------------------------------
@@ -1164,6 +1226,9 @@ function pintarTodo() {
   $('vista-gantt').hidden = !hayDatos || ui.vista !== 'gantt';
   $('resumen').hidden = !hayDatos;
   for (const id of ['abrir-repaso', 'abrir-personas', 'abrir-tags', 'abrir-calendario', 'exportar', 'crear-raiz']) $(id).disabled = !hayDatos || Boolean(estado.bloqueo);
+  const sinReorganizar = motivoParaNoReorganizar(estado);
+  if (sinReorganizar) $('crear-raiz').disabled = true;
+  $('crear-raiz').title = sinReorganizar ?? '';
 
   // Un control del detalle no puede recibir el foco con el detalle escondido: si se le pide, el detalle se muestra solo.
   if ([focoPedido, focoSinDesplazar].some((clave) => clave?.startsWith('detalle:'))) ui.detalleEscondido = false;
@@ -1206,58 +1271,22 @@ function pintarTodo() {
 }
 
 /**
- * El control de las raíces a la vista: un botón que dice qué se ve y abre una
- * lista de casillas, una por raíz. Solo tiene sentido con dos raíces o más; las
- * que se ofrecen son las que se ven, en el orden del árbol y con las barras
- * entre grupos, como en la tabla.
+ * El botón del foco: dice cuántos entregables hay marcados a la vista y, pulsado,
+ * que el foco está puesto. Sin marcas no se puede pulsar, y su título explica
+ * cómo marcar. «Quitar todas las marcas», en «Más», sigue la misma cuenta.
  */
 function pintarFoco() {
-  const { foco } = estado.ui;
-  const indice = estado.doc ? estado.derivados.indice : null;
-  const raices = indice ? indice.hijos.get(null) : [];
-  const enfocadas = raices.filter((id) => foco.includes(id));
-  const nombre = (id) => nombreDe(indice.porId.get(id));
-  const boton = $('abrir-foco');
-  boton.hidden = raices.length < 2;
-  boton.classList.toggle('activo', enfocadas.length > 0);
-  // Con una sola, su nombre se recorta en el botón: entero, al pasar por encima.
-  $('texto-foco').textContent = enfocadas.length === 0 ? 'Todas las raíces' : enfocadas.length === 1 ? nombre(enfocadas[0]) : `${enfocadas.length} raíces`;
-  boton.title = enfocadas.length === 0 ? 'Ver solo algunas raíces y lo que cuelga de ellas'
-    : enfocadas.length === 1 ? `Solo se ve «${nombre(enfocadas[0])}» y lo que cuelga de ella`
-    : `Solo se ven las ${enfocadas.length} raíces elegidas y lo que cuelga de ellas`;
-  if (boton.hidden) {
-    cerrarFoco();
-    pintarEn($('menu-foco'));
-    return;
-  }
-  const conBarra = raicesConBarraEncima(estado.doc.entregables, raices);
-  // Marcar o desmarcar no cierra la lista: así se eligen varias seguidas.
-  const alternar = (id) => (evento) => acciones.enfocar(evento.target.checked ? [...foco, id] : foco.filter((otro) => otro !== id));
-  pintarEn(
-    $('menu-foco'),
-    h('button', { type: 'button', class: 'menu-foco-todas', disabled: enfocadas.length === 0, onclick: verTodasLasRaices }, 'Ver todas'),
-    h('hr', { class: 'menu-separador' }),
-    h(
-      'div',
-      { class: 'menu-foco-lista' },
-      raices.map((id) => [
-        conBarra.has(id) && h('hr', { class: 'menu-separador', dataset: { id: `barra:${id}` } }),
-        h(
-          'label',
-          { class: 'menu-foco-raiz', dataset: { id } },
-          h('input', { type: 'checkbox', checked: foco.includes(id), dataset: { foco: `raices:${id}` }, onchange: alternar(id) }),
-          h('span', nombre(id)),
-        ),
-      ]),
-    ),
-  );
-}
-
-/** «Ver todas» se deshabilita al pulsarlo: el foco del teclado pasa a la primera casilla. */
-function verTodasLasRaices() {
-  acciones.enfocar([]);
-  const primera = estado.derivados.indice.hijos.get(null)[0];
-  if (primera !== undefined && $('menu-foco').matches(':popover-open')) programarPintado({ foco: `raices:${primera}` });
+  const cuantos = estado.doc ? marcados(estado.derivados.indice).length : 0;
+  const boton = $('alternar-foco');
+  boton.hidden = !estado.doc;
+  boton.disabled = cuantos === 0;
+  boton.setAttribute('aria-pressed', String(estado.ui.focoPuesto));
+  boton.textContent = cuantos === 0 ? 'Foco' : `Foco · ${cuantos}`;
+  const loMarcado = cuantos === 1 ? 'lo marcado (1 entregable)' : `lo marcado (${cuantos} entregables)`;
+  if (cuantos === 0) boton.title = SIN_MARCAS;
+  else if (estado.ui.focoPuesto) boton.title = `Se ve solo ${loMarcado} y lo que cuelga de ello; sus ancestros, atenuados. Pulsa para verlo todo (Ctrl+Mayús+.).`;
+  else boton.title = `Ver solo ${loMarcado} y lo que cuelga de ello (Ctrl+Mayús+.).`;
+  $('quitar-marcas').disabled = cuantos === 0 || Boolean(estado.bloqueo);
 }
 
 function dato(rotulo, valor) {
@@ -1410,7 +1439,9 @@ $('ocultar-privadas').addEventListener('change', (evento) => {
   estado.ui.ocultarPrivadas = evento.target.checked;
   // Una tostada a la vista puede nombrar algo privado («Se eliminó «…»», por ejemplo).
   if (estado.ui.ocultarPrivadas) ocultarTostada();
-  if (estado.doc) recalcular();
+  // Si lo único marcado era privado, el foco se quita y se dice (sin nombrar nada).
+  const avisoDeFoco = estado.doc ? recalcular() : null;
+  if (avisoDeFoco) avisar(avisoDeFoco);
   programarPintado();
 });
 
@@ -1469,45 +1500,19 @@ menuMas.addEventListener('focusout', (evento) => {
 });
 window.addEventListener('resize', cerrarMenu);
 
-// Raíces a la vista: el mismo mecanismo que «Más», alineado por la izquierda con
-// su botón. Marcar una casilla no lo cierra; se cierra con Esc, al hacer clic
-// fuera o al salir de él con Tab. Las flechas recorren «Ver todas» y las
-// casillas, y Espacio marca. Abrir uno cierra el otro: los dos son `popover`.
-const menuFoco = $('menu-foco');
-const controlesDelFoco = () => [...menuFoco.querySelectorAll('button:not(:disabled), input')];
-function cerrarFoco() {
-  if (menuFoco.matches(':popover-open')) menuFoco.hidePopover();
-}
+$('alternar-foco').addEventListener('click', () => acciones.alternarFoco());
 
-menuFoco.addEventListener('beforetoggle', (evento) => {
-  if (evento.newState !== 'open') return;
-  const boton = $('abrir-foco').getBoundingClientRect();
-  menuFoco.style.top = `${boton.bottom + 4}px`;
-  menuFoco.style.left = `${boton.left}px`;
-  menuFoco.style.minWidth = `${boton.width}px`;
-  // Con muchas raíces la lista se desplaza: que no pase del borde de abajo.
-  menuFoco.style.maxHeight = `${Math.min(440, window.innerHeight - boton.bottom - 16)}px`;
-});
-menuFoco.addEventListener('toggle', (evento) => {
-  const abierto = evento.newState === 'open';
-  $('abrir-foco').setAttribute('aria-expanded', String(abierto));
-  if (abierto) controlesDelFoco()[0]?.focus();
-});
-menuFoco.addEventListener('keydown', (evento) => {
-  const controles = controlesDelFoco();
-  const actual = controles.indexOf(document.activeElement);
-  const destino = { ArrowDown: actual + 1, ArrowUp: actual - 1, Home: 0, End: controles.length - 1 }[evento.key];
-  if (destino === undefined || controles.length === 0) return;
+$('quitar-marcas').addEventListener('click', () => acciones.quitarTodasLasMarcas());
+
+// Ctrl+Mayús+. pone o quita el foco desde cualquier sitio, como el botón (Ctrl+.
+// sin Mayús es de las filas de Gestión: ver vista-gestion.js). Con un diálogo
+// abierto no cambia la página de detrás.
+document.addEventListener('keydown', (evento) => {
+  if (evento.defaultPrevented || atajoDeFoco(evento) !== 'foco') return;
+  if (document.querySelector('dialog[open]')) return;
   evento.preventDefault();
-  controles.at(destino % controles.length).focus();
+  acciones.alternarFoco();
 });
-menuFoco.addEventListener('focusout', (evento) => {
-  // Un repintado puede quitar el foco un momento; y al pulsar dentro, el foco
-  // puede irse a ninguna parte: cerrarlo ahí haría que el clic no llegue.
-  if (pintando || (punteroPulsado && menuFoco.contains(destinoDelPuntero))) return;
-  if (!menuFoco.contains(evento.relatedTarget) && evento.relatedTarget !== $('abrir-foco')) cerrarFoco();
-});
-window.addEventListener('resize', cerrarFoco);
 
 // También se cierra con Escape. Lo cambiado en el repaso ya está guardado; cerrar así solo deja sin anotar los totales.
 $('dialogo-repaso').addEventListener('close', () => {

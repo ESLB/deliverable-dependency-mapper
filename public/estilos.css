@@ -23,6 +23,10 @@
   --dependencia: #6a4ce2;
   --sombra: 0 1px 2px rgba(11, 11, 11, 0.08), 0 2px 8px rgba(11, 11, 11, 0.06);
   --radio: 8px;
+  /* La barra entre grupos de raíces (el «Separador debajo»): un bloque sólido,
+     más oscuro que cualquier borde, el mismo en Gestión, el Mapa y el Gantt.
+     Sale de --tinta-2 y --superficie, así que se ajusta solo al modo oscuro. */
+  --barra-de-grupos: color-mix(in srgb, var(--tinta-2) 70%, var(--superficie));
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 14px;
 }
@@ -116,11 +120,10 @@ button.peligro:hover:not(:disabled) { background: var(--alta); color: #fff; }
 
 .filtro-persona { max-width: 190px; padding: 5px 8px; border: 1px solid var(--linea-fuerte); border-radius: 6px; background: var(--superficie); cursor: pointer; text-overflow: ellipsis; }
 .filtro-persona.activo { border-color: var(--acento); background: var(--acento-suave); font-weight: 600; }
-/* Las raíces a la vista: un botón con la forma del selector de persona. Más
-   estrecho, porque los nombres de raíz suelen ser largos y la barra tiene que
-   caber en una línea: el nombre se recorta, la flecha no. */
-.barra .filtro-foco { display: inline-flex; align-items: baseline; gap: 6px; max-width: 170px; padding: 5px 8px; white-space: nowrap; }
-.filtro-foco-texto { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* El foco: un botón con la forma del selector de persona. Puesto, se nota como
+   un filtro activo: lo que se ve no es todo. */
+.barra .filtro-foco { padding: 5px 9px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.barra .filtro-foco[aria-pressed="true"] { border-color: var(--acento); background: var(--acento-suave); color: var(--tinta); font-weight: 600; }
 
 .conmutador { display: inline-flex; align-items: center; gap: 5px; color: var(--tinta-2); cursor: pointer; }
 /* Mientras oculta algo se nota: lo que se ve no es todo. */
@@ -160,13 +163,6 @@ button.peligro:hover:not(:disabled) { background: var(--alta); color: #fff; }
 .menu button:is(:hover, :focus-visible):not(:disabled) { background: var(--acento-suave); }
 .menu button:focus-visible { outline-offset: -2px; }
 .menu-separador { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--linea); }
-/* Raíces a la vista: «Ver todas» queda fija arriba y las casillas se desplazan
-   si no caben (el alto máximo lo pone app.js, según dónde está el botón). */
-.menu-foco { max-width: min(340px, calc(100vw - 16px)); overflow: hidden; }
-.menu-foco-lista { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
-.menu-foco-raiz { display: flex; align-items: baseline; gap: 8px; padding: 5px 10px; border-radius: 5px; cursor: pointer; overflow-wrap: anywhere; }
-.menu-foco-raiz:hover, .menu-foco-raiz:has(:focus-visible) { background: var(--acento-suave); }
-.menu-foco-raiz input { flex: none; margin: 0; }
 
 /* --- Resumen -------------------------------------------------------------- */
 
@@ -233,6 +229,8 @@ button.peligro:hover:not(:disabled) { background: var(--alta); color: #fff; }
 .marca.privado { background: transparent; box-shadow: inset 0 0 0 1px var(--linea-fuerte); }
 /* Solo dice que está hecho: no se pulsa (se marca en el detalle). */
 .marca.hecho { padding: 0 2px; background: transparent; color: var(--hecho); font-size: 13px; font-weight: 700; line-height: 1.3; }
+/* Marcado para el foco. Como la ✓, solo lo dice: discreta, del color del acento. */
+.marca.en-foco { padding: 0 2px; background: transparent; color: var(--acento); font-size: 13px; line-height: 1.3; }
 .marca.fecha { color: var(--tinta); font-variant-numeric: tabular-nums; }
 /* Fecha a la que algo pendiente no llega, o que ya pasó. Donde hay sitio lo dice también con texto. */
 .marca.fecha:is(.vencida, .no-llega) { color: var(--alta); background: transparent; box-shadow: inset 0 0 0 1px var(--alta); font-weight: 600; }
@@ -310,14 +308,14 @@ main { flex: 1; min-height: 0; display: flex; gap: 12px; align-items: stretch; p
 }
 
 /* Anchos fijos por columna: el nombre se queda con lo que sobra. */
-.tabla { width: 100%; min-width: 1060px; border-collapse: collapse; table-layout: fixed; }
+.tabla { width: 100%; min-width: 1090px; border-collapse: collapse; table-layout: fixed; }
 .tabla th.c-criticidad { width: 104px; }
 .tabla th.c-urgencia { width: 72px; }
 .tabla th.c-personas { width: 120px; }
 .tabla th.c-dias { width: 100px; }
 .tabla th.c-suma { width: 19%; }
 .tabla th.c-incompleto { width: 106px; }
-.tabla th.c-acciones { width: 164px; }
+.tabla th.c-acciones { width: 192px; }
 .tabla td.c-suma { white-space: normal; }
 .tabla th {
   position: sticky;
@@ -342,14 +340,16 @@ main { flex: 1; min-height: 0; display: flex; gap: 12px; align-items: stretch; p
 .fila:hover { background: var(--superficie-2); }
 .fila.seleccionada { background: var(--acento-suave); box-shadow: inset 3px 0 0 var(--acento); }
 .fila.raiz > td { border-top: 2px solid var(--linea-fuerte); }
-/* Barra entre grupos de raíces (el «Separador debajo» de una raíz): un hueco
-   del color de fondo de la página, como si la tabla se partiera, con una línea
-   marcada debajo. */
-.separador-de-raices > td { height: 16px; padding: 0; border-bottom: 0; background: var(--plano); }
-.separador-de-raices + .fila.raiz > td { border-top: 2px solid var(--tinta-2); }
+/* Barra entre grupos de raíces (el «Separador debajo» de una raíz): una banda
+   sólida de lado a lado, también bajo los botones, sin bordes pegados. Así no
+   se confunde con el borde entre dos raíces sin separador, que es una línea. */
+.separador-de-raices > td { height: 10px; padding: 0; border: 0; background: var(--barra-de-grupos); }
+.fila:has(+ .separador-de-raices) > td { border-bottom: 0; }
+.separador-de-raices + .fila.raiz > td { border-top: 0; }
 .fila.raiz .nombre { font-weight: 700; }
 .fila.rama .nombre { font-weight: 600; }
-.fila.contexto > td > * { opacity: 0.5; }
+/* Los botones de la fila no: siguen la regla de todos (solo se ven al pasar, al seleccionarla o con el foco dentro). */
+.fila.contexto > td:not(.c-acciones) > * { opacity: 0.5; }
 .fila.hecho .nombre { text-decoration: line-through; color: var(--tinta-2); }
 /* Lo despriorizado no va tachado como lo hecho: va en cursiva y lleva su marca. */
 .fila.despriorizado .nombre { font-style: italic; color: var(--tinta-2); }
@@ -370,6 +370,9 @@ main { flex: 1; min-height: 0; display: flex; gap: 12px; align-items: stretch; p
 .cabecera-nombre > .alternar { margin-block: -4px; }
 .casilla-hecho { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--hecho); }
 .nombre-y-fecha { flex: 1; width: 0; min-width: 90px; display: flex; flex-direction: column; }
+.linea-del-nombre { display: flex; align-items: center; gap: 2px; }
+.linea-del-nombre > .nombre { flex: 1; min-width: 0; }
+.linea-del-nombre > .marca { flex: none; }
 /* Sin sitio para todo en una línea, las piezas bajan a la siguiente en vez de cortarse. */
 .bajo-el-nombre { display: flex; flex-wrap: wrap; gap: 0 10px; padding: 0 7px 2px; overflow: hidden; color: var(--tinta-2); font-size: 11.5px; white-space: nowrap; }
 .fecha-de-fila { display: inline-flex; flex-wrap: wrap; column-gap: 0.3em; color: var(--tinta-2); font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: normal; }
@@ -476,6 +479,7 @@ main { flex: 1; min-height: 0; display: flex; gap: 12px; align-items: stretch; p
 .casilla-de-estado.deshabilitada { opacity: 0.55; cursor: default; }
 .casilla-de-estado.de-hecho.activa { border-color: var(--hecho); color: var(--hecho); font-weight: 600; }
 .casilla-de-estado.de-despriorizado.activa { font-style: italic; border-style: dashed; }
+.casilla-de-estado.de-foco.activa { border-color: var(--acento); color: var(--acento); font-weight: 600; }
 .ayuda { margin: 4px 0 0; color: var(--tinta-2); font-size: 12px; }
 .detalle .nombre, .detalle .dias, .selector { border-color: var(--linea-fuerte); background: var(--superficie); }
 .selector { width: 100%; }
@@ -562,8 +566,8 @@ button.enlace:hover:not(:disabled) { background: transparent; filter: brightness
 .mapa-trazos { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 
 .jerarquia { fill: none; stroke: var(--linea-fuerte); stroke-width: 1.5; }
-/* Línea entre grupos de raíces en el mapa. */
-.mapa-trazos .separador-de-raices { fill: none; stroke: var(--tinta-2); stroke-width: 2; stroke-opacity: 0.55; }
+/* Barra entre grupos de raíces en el mapa: la misma banda sólida que en Gestión. */
+.mapa-trazos .separador-de-raices { fill: none; stroke: var(--barra-de-grupos); stroke-width: 10; }
 .dependencia { fill: none; stroke: var(--dependencia); stroke-width: 1.75; stroke-dasharray: 6 4; }
 .dependencia.resuelta { opacity: 0.35; }
 .con-foco .dependencia:not(.resaltada) { opacity: 0.15; }
@@ -691,8 +695,11 @@ button.enlace:hover:not(:disabled) { background: transparent; filter: brightness
 
 .gantt-fila { position: relative; display: flex; height: 36px; border-bottom: 1px solid color-mix(in srgb, var(--linea) 70%, transparent); cursor: pointer; }
 .gantt-fila.raiz { border-top: 2px solid var(--linea-fuerte); }
-/* La barra entre grupos de raíces de Gestión, aquí una línea más marcada. */
-.gantt-fila.separador { border-top: 2px solid var(--tinta-2); }
+/* La barra entre grupos de raíces de Gestión, la misma banda sólida. Va
+   encima del borde entre las dos filas, que lo tapa, sin cambiar su alto (las medidas de
+   las filas están en vista-gantt.js), y por encima de la columna fija de
+   nombres, pero no de la cabecera. */
+.gantt-fila.separador::before { content: ""; position: absolute; left: 0; right: 0; top: -4px; z-index: 3; height: 8px; background: var(--barra-de-grupos); pointer-events: none; }
 .gantt-fila:hover .gantt-pista { background: color-mix(in srgb, var(--tinta) 4%, transparent); }
 .gantt-fila.seleccionada .gantt-pista { background: color-mix(in srgb, var(--acento) 10%, transparent); }
 .gantt-fila.contexto > * > * { opacity: 0.5; }
@@ -719,6 +726,7 @@ button.enlace:hover:not(:disabled) { background: transparent; filter: brightness
 .gantt-fila.seleccionada .gantt-nombre { background: var(--acento-suave); box-shadow: inset 3px 0 0 var(--acento); }
 .gantt-nombre:focus-visible { outline-offset: -2px; }
 .gantt-nombre .alternar { width: 18px; height: 22px; font-size: 15px; }
+.gantt-nombre .marca { flex: none; }
 .gantt-textos { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .gantt-titulo, .gantt-debajo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gantt-titulo { font-size: 13.5px; line-height: 17px; }

@@ -15,7 +15,7 @@ import { partesDeLinea } from '/lib/notas.js';
 import { CRITICIDAD_RAIZ_NUEVA, DEFINICION_CRITICIDAD, DEFINICION_URGENCIA, ETIQUETAS, ETIQUETA_DE_TAMANO, TAMANOS } from '/lib/reglas.js';
 import { PALETA } from '/lib/tags.js';
 import { h, pintarEn } from './dom.js';
-import { chipsDePersonas, fechaQueMostrar, lineaDeFecha, notaConFormato, pastillaDeCriticidad } from './piezas.js';
+import { MARCA_DE_FOCO, chipsDePersonas, fechaQueMostrar, lineaDeFecha, notaConFormato, pastillaDeCriticidad, senalDeFoco } from './piezas.js';
 import { piezaDeLeyenda } from './vista-gantt.js';
 
 const HORAS_DE_FECHA = HORAS.map((hora) => ETIQUETA_DE_HORA[hora]).join(', ').replace(/, ([^,]*)$/, ' o $1');
@@ -103,17 +103,19 @@ Cuenta igual que la **duración**: en cada nivel, lo paralelizable arranca a la 
     titulo: 'Crear y ordenar',
     bloques: [
       `- **+ Raíz** crea una raíz; **+ hijo**, en una fila (o **Ctrl+Intro** en cualquiera de sus campos), un hijo de ese entregable. Nace sin nombre, con el cursor en él.
-- **Intro** en el nombre de una fila, nueva o no: nace otro justo debajo, al mismo nivel, para seguir de corrido. Intro o **Esc** en el nuevo vacío terminan. Para salir del nombre sin crear nada: Tab, ↑ o ↓, o un clic fuera. Con un filtro o una búsqueda puestos, Intro solo confirma el nombre.
+- **Intro** en el nombre de una fila, nueva o no: nace otro justo debajo, al mismo nivel, para seguir de corrido. Intro o **Esc** en el nuevo vacío terminan. Para salir del nombre sin crear nada: Tab, ↑ o ↓, o un clic fuera. Con un filtro, una búsqueda o el foco puestos, Intro solo confirma el nombre.
 - Lo recién creado que se deja sin nombre y sin tocar desaparece solo al salir de él.
 - **Mover** entre hermanos: botones ↑ y ↓ de la fila, o Alt+↑ y Alt+↓.
 - **Meter un nivel** (Alt+→): pasa a colgar del hermano de arriba. **Sacar un nivel** (Alt+←): pasa a estar al lado de su padre, justo detrás.
 - Al mover y al meter un nivel solo cuentan los hermanos que se ven: con un filtro, una búsqueda o «Solo pendientes», el hermano de arriba es el de arriba a la vista.
 - **Cambiar de padre**: campo «Padre» del detalle. Se lleva todo lo que cuelga de él.
-- **Duplicar** (en la cabecera del detalle): una copia justo debajo, con todo lo que cuelga de él y sus datos (personas, días, dependencias…). Sirve de **plantilla**: define uno bien y duplícalo para cada caso. La copia nace sin nada hecho ni despriorizado, así que la plantilla puede quedarse despriorizada, sin contar.
+- **Duplicar** (en la cabecera del detalle): una copia justo debajo, con todo lo que cuelga de él y sus datos (personas, días, dependencias…). Sirve de **plantilla**: define uno bien y duplícalo para cada caso. La copia nace sin nada hecho, despriorizado ni marcado para el foco, así que la plantilla puede quedarse despriorizada, sin contar.
 - **Eliminar** (✕): una hoja se va sin preguntar; con algo colgando se pide confirmación.
 - **Deshacer**: Ctrl+Z, o «Deshacer» en el aviso de abajo. **Rehacer**: Ctrl+Mayús+Z o Ctrl+Y. Vale para los últimos ${TOPE_DE_PASOS} cambios de los datos, hasta recargar la página.
 
-Los botones de una fila (+ hijo, ↑, ↓, ⊘ y ✕) aparecen al pasar el ratón por ella o al seleccionarla.`,
+Los botones de una fila (+ hijo, ↑, ↓, ⊘, ${MARCA_DE_FOCO.sin} y ✕) aparecen al pasar el ratón por ella o al seleccionarla.
+
+Con el **foco** puesto nada de esto se puede: solo se edita. Quítalo antes (ver «Ver y filtrar»).`,
     ],
   },
   {
@@ -172,7 +174,9 @@ Los botones de una fila (+ hijo, ↑, ↓, ⊘ y ✕) aparecen al pasar el rató
 
 - **Filtros**: Todos; Criticidad Alta; Por definir (hojas pendientes sin días y ramas pendientes con el desglose incompleto); Para empezar (hojas pendientes que no esperan a nada, en Gestión como una lista de más a menos urgentes).
 - **Buscar**: por nombre, sin distinguir mayúsculas ni tildes. Con varias palabras, tienen que estar todas. Esc la borra.
-- **Raíces** (el botón «Todas las raíces»): marca en su lista una o varias, y solo se ven ellas y lo que cuelga de ellas, en las tres vistas. La lista no se cierra al marcar; **Ver todas** quita la elección. Aparece cuando hay dos raíces o más. Una raíz nueva entra sola, y si lo seleccionado queda fuera (al moverlo, al deshacer, al seguir un enlace) entra su raíz. Las sumas, las fechas y el resumen no cambian: solo esconde.
+- **Foco** (el botón «Foco · N», con lo marcado): para trabajar solo con unos pocos. Marca lo que quieras, de cualquier nivel, con ${MARCA_DE_FOCO.sin} en su fila, con Ctrl+. en ella o con «En foco» en su detalle. Al pulsar **Foco** (o Ctrl+Mayús+.) se ve solo lo marcado y lo que cuelga de ello, con sus ancestros atenuados, en las tres vistas; al pulsarlo otra vez, todo. Las marcas se guardan en el archivo; **Quitar todas las marcas** está en «Más ▾». Las sumas, las fechas y el resumen no cambian: solo esconde.
+  - Con el foco puesto se cambia todo lo de cada entregable (nombre, estado, días, personas, fechas, marcas…), pero no se reorganiza: para crear, mover, cambiar de nivel o de padre, duplicar o eliminar, quítalo antes.
+  - Si se desmarca lo último, o lo seleccionado queda fuera (al deshacer o al seguir un enlace), el foco se quita solo.
 - **Persona**: solo lo asignado a esa persona. Aparece cuando hay personas.
 - **Solo pendientes**: oculta lo hecho y lo despriorizado.
 
@@ -190,6 +194,7 @@ Con un filtro o una búsqueda, lo que coincide se ve con sus ancestros atenuados
           ['tag', 'Fila con el color de su tag.'],
           ['descripcion', 'Tiene descripción: un clic la abre.'],
           ['privada', 'Raíz privada.'],
+          ['en-foco', 'Marcado para el foco.'],
         ],
       },
     ],
@@ -239,6 +244,7 @@ Con **Ocultar privadas** puesto, ni lo copiado ni lo exportado trae nada privado
           ['Alt+←', 'Sacar un nivel: pasa a estar al lado de su padre.'],
           ['Ctrl+Espacio', 'En cualquier campo de una fila: plegar o desplegar su rama. El foco se queda donde está.'],
           ['Ctrl+Mayús+Espacio', 'Plegar todo o desplegar todo.'],
+          ['Ctrl+.', 'En cualquier campo de una fila: marcarla o desmarcarla para el foco. El foco del teclado se queda donde está.'],
         ],
       },
       {
@@ -246,6 +252,7 @@ Con **Ocultar privadas** puesto, ni lo copiado ni lo exportado trae nada privado
         filas: [
           ['Ctrl+Z', 'Deshacer. En un campo de texto, deshace lo escrito en él.'],
           ['Ctrl+Mayús+Z o Ctrl+Y', 'Rehacer.'],
+          ['Ctrl+Mayús+.', 'Poner o quitar el foco: ver solo lo marcado, o todo.'],
           ['Esc', 'Cerrar un diálogo o el menú «Más». En la búsqueda, borrarla.'],
           ['↑ / ↓', 'En el menú «Más», pasar de una opción a otra.'],
         ],
@@ -293,7 +300,7 @@ Con **Ocultar privadas** puesto, ni lo copiado ni lo exportado trae nada privado
 - **Para volver a una copia**: detén el programa, pon la copia en lugar del archivo, con el mismo nombre, y arráncalo otra vez.
 - Si el archivo cambia por fuera mientras la página está abierta (desde otra pestaña, o a mano), la página deja de guardar para no pisarlo y pide recargar.
 - Si el archivo está dañado, la página avisa y no lo toca.
-- Lo que es de la pantalla (vista, filtro, raíces elegidas, plegado, detalle escondido, Ocultar privadas, modo y escala del Gantt) se recuerda en este navegador, no en el archivo.`,
+- Lo que es de la pantalla (vista, filtro, si el foco está puesto, plegado, detalle escondido, Ocultar privadas, modo y escala del Gantt) se recuerda en este navegador, no en el archivo. Las marcas del foco sí van en el archivo.`,
     ],
   },
 ];
@@ -323,6 +330,7 @@ const PIEZAS = {
   hecho: () => h('span', { class: 'marca hecho' }, '✓'),
   despriorizado: () => h('span', { class: 'marca despriorizado' }, 'despriorizado'),
   privada: () => h('span', { class: 'marca privado' }, 'privada'),
+  'en-foco': () => senalDeFoco(),
   incompleto: () => h('span', { class: 'marca incompleto' }, 'incompleto'),
   'en-paralelo': () => h('span', { class: 'paralelo-de-fila' }, '∥ en paralelo'),
   'en-fila': () => h('span', { class: 'paralelo-de-fila en-fila' }, '∥ en fila: espera'),

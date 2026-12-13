@@ -12,7 +12,7 @@ import { raicesConBarraEncima } from '/lib/separadores.js';
 import { formatoDias, textoSuma } from '/lib/sumas.js';
 import { ordenarTags } from '/lib/tags.js';
 import { h, pintarEn } from './dom.js';
-import { QUE_ES_PRIVADA, QUE_ES_SEPARADOR, atajoDePlegado, caminoQueMostrar, chipsDePersonas, clasesDeCriticidad, diasEscritos, duracionQueMostrar, fechaQueMostrar, lineaDeFecha, nombreDe, notaConFormato, origenDeCriticidad, plegadoDeTodo, resumenDeNota, rutaDe, textoDeCadena, textoDeRevision, textoDeSolape, textoDeTodo, textoDelFoco, tituloDeCriticidad } from './piezas.js';
+import { MARCA_DE_FOCO, QUE_ES_EN_FOCO, QUE_ES_PRIVADA, QUE_ES_SEPARADOR, atajoDeFoco, atajoDePlegado, caminoQueMostrar, chipsDePersonas, clasesDeCriticidad, diasEscritos, duracionQueMostrar, fechaQueMostrar, lineaDeFecha, motivoParaNoReorganizar, nombreDe, notaConFormato, origenDeCriticidad, plegadoDeTodo, resumenDeNota, rutaDe, senalDeFoco, textoDeCadena, textoDeRevision, textoDeSolape, textoDeTodo, textoDelFoco, tituloDeCriticidad } from './piezas.js';
 
 const DE_MAYOR_A_MENOR = [...NIVELES].reverse();
 
@@ -104,6 +104,15 @@ function controles(id, prefijo, { estado, acciones }, { crearDebajo = false } = 
         'aria-label': 'Despriorizado',
         dataset: foco('despriorizado'),
         onchange: (evento) => acciones.actualizar(id, { despriorizado: evento.target.checked }),
+      }),
+
+    enFoco: () =>
+      h('input', {
+        type: 'checkbox',
+        checked: e.enFoco,
+        'aria-label': 'En foco',
+        dataset: foco('enFoco'),
+        onchange: (evento) => acciones.marcarEnFoco(id, evento.target.checked),
       }),
 
     privado: () =>
@@ -327,6 +336,20 @@ function crearHijoConTeclado(id, evento, acciones) {
   return true;
 }
 
+/**
+ * Ctrl+. (Cmd+. en Mac) marca o desmarca la fila para el foco, como su botón
+ * ◎. Vale desde cualquier control de la fila; la tecla no llega al control y
+ * el foco se queda donde está (con el foco puesto, desmarcarla la hace
+ * desaparecer). Ctrl+Mayús+. sigue de largo: pone o quita el foco (ver app.js).
+ * @returns {boolean} si la tecla era esa
+ */
+function marcarConTeclado(id, evento, acciones, marcada) {
+  if (atajoDeFoco(evento) !== 'marca') return false;
+  evento.preventDefault();
+  acciones.marcarEnFoco(id, !marcada);
+  return true;
+}
+
 /** `pulsado`: solo para los botones que ponen y quitan algo; dice si ahora está puesto. */
 function botonDeFila(texto, titulo, alPulsar, deshabilitado = false, pulsado = undefined) {
   return h(
@@ -357,7 +380,9 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
   // un filtro o una búsqueda, el nuevo, vacío, no coincidiría y habría que
   // quitarlos para mostrarlo: un Intro por costumbre tras renombrar no puede
   // costar la búsqueda. Ahí Intro solo confirma; para crear quedan «+ hijo» y Ctrl+Intro.
-  const c = controles(id, 'fila', contexto, { crearDebajo: !enLista && !filtroActivo });
+  // Con el foco puesto tampoco: no se reorganiza (ver `motivoParaNoReorganizar`).
+  const sinReorganizar = motivoParaNoReorganizar(estado);
+  const c = controles(id, 'fila', contexto, { crearDebajo: !enLista && !filtroActivo && !sinReorganizar });
   const colapsado = !filtroActivo && estado.ui.colapsadosGestion.has(id);
   // ↑ y ↓ se mueven entre los hermanos que se ven: los que dejan fuera los filtros o «Solo pendientes» se pasan de largo.
   const hermanos = indice.hijos.get(e.padre).filter((hermano) => estado.filtrado.visibles.has(hermano));
@@ -406,6 +431,7 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
       onkeydown: (evento) => {
         if (plegarConTeclado(id, evento, acciones, { plegable: !info.esHoja, filtroActivo })) return;
         if (crearHijoConTeclado(id, evento, acciones)) return;
+        if (marcarConTeclado(id, evento, acciones, e.enFoco)) return;
         if (pasarDeFila(evento)) return;
         // En la lista el sitio lo pone la regla, no el árbol: no hay hermanos entre los que moverse.
         if (!enLista) atajoDeFila(id, evento, acciones);
@@ -422,7 +448,10 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
         h(
           'div',
           { class: 'nombre-y-fecha' },
-          c.nombre(),
+          // La señal del foco va pegada al nombre, en su misma línea: el nombre se
+          // estrecha y ella no se corta, por honda que esté la fila. Siempre hay
+          // envoltorio, para que marcar no rehaga el campo que tiene el cursor.
+          h('div', { class: 'linea-del-nombre' }, c.nombre(), e.enFoco && senalDeFoco()),
           (fecha || marcadoParalelo) &&
             h(
               'span',
@@ -455,10 +484,10 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
     h(
       'td',
       { class: 'c-acciones' },
-      botonDeFila('+ hijo', 'Crear un hijo (Ctrl+Intro)', () => acciones.crearHijo(id)),
+      botonDeFila('+ hijo', sinReorganizar ?? 'Crear un hijo (Ctrl+Intro)', () => acciones.crearHijo(id), Boolean(sinReorganizar)),
       // En la lista el orden lo pone la regla, no la posición entre hermanos.
-      !enLista && botonDeFila('↑', 'Subir entre sus hermanos', () => acciones.mover(id, -1), hermanos[0] === id),
-      !enLista && botonDeFila('↓', 'Bajar entre sus hermanos', () => acciones.mover(id, 1), hermanos.at(-1) === id),
+      !enLista && botonDeFila('↑', sinReorganizar ?? 'Subir entre sus hermanos', () => acciones.mover(id, -1), Boolean(sinReorganizar) || hermanos[0] === id),
+      !enLista && botonDeFila('↓', sinReorganizar ?? 'Bajar entre sus hermanos', () => acciones.mover(id, 1), Boolean(sinReorganizar) || hermanos.at(-1) === id),
       botonDeFila(
         '⊘',
         MOTIVO_DE_DESPRIORIZADO[info.motivoDespriorizado] ?? (info.despriorizado ? 'Quitar el despriorizado: vuelve a contar' : `Despriorizar. ${QUE_ES_DESPRIORIZAR}`),
@@ -466,7 +495,14 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
         despriorizadoPorOtros(info),
         info.despriorizado,
       ),
-      botonDeFila('✕', 'Eliminar', () => acciones.eliminar(id)),
+      botonDeFila(
+        e.enFoco ? MARCA_DE_FOCO.con : MARCA_DE_FOCO.sin,
+        e.enFoco ? 'Desmarcar: deja de estar en foco (Ctrl+.)' : `Marcar para el foco (Ctrl+.). ${QUE_ES_EN_FOCO}`,
+        () => acciones.marcarEnFoco(id, !e.enFoco),
+        false,
+        e.enFoco,
+      ),
+      botonDeFila('✕', sinReorganizar ?? 'Eliminar', () => acciones.eliminar(id), Boolean(sinReorganizar)),
     ),
   );
 }
@@ -868,6 +904,8 @@ function campoDeCamino(id, { estado, acciones }) {
  * Son casillas con su rótulo, lejos de lo que se pulsa a menudo (el nombre
  * está encima, pero es un campo de texto). La ayuda solo aparece cuando hay
  * algo que explicar: por qué está así sin haberlo marcado, o que ya se puede cerrar.
+ * Al lado, con la misma forma, «En foco»: no cuenta en nada, pero es lo otro
+ * que se marca a menudo, y así se marca también desde el Mapa y el Gantt.
  */
 function campoDeEstado(id, c, { estado }) {
   const info = estado.derivados.porId.get(id);
@@ -884,6 +922,7 @@ function campoDeEstado(id, c, { estado }) {
       { class: 'estado-campos' },
       casilla(c.hecho(), 'Hecho', tituloDeHecho, info.hecho, 'de-hecho'),
       casilla(c.despriorizado(), 'Despriorizado', MOTIVO_DE_DESPRIORIZADO[info.motivoDespriorizado] ?? QUE_ES_DESPRIORIZAR, info.despriorizado, 'de-despriorizado'),
+      casilla(c.enFoco(), 'En foco', QUE_ES_EN_FOCO, estado.derivados.indice.porId.get(id).enFoco, 'de-foco'),
     ),
     ayuda,
   );
@@ -943,6 +982,8 @@ export function pintarDetalle(detalle, contexto) {
   const e = indice.porId.get(id);
   const info = porId.get(id);
   const c = controles(id, 'detalle', contexto);
+  // Con el foco puesto no se duplica, no se elimina ni se cambia de padre (ver `motivoParaNoReorganizar`).
+  const sinReorganizar = motivoParaNoReorganizar(estado);
   const ruta = rutaDe(indice, id);
   const tipo = e.padre === null ? (info.esHoja ? 'Raíz sin hijos' : 'Raíz') : info.esHoja ? 'Hoja' : 'Rama';
   const conRuta = (otro) => [...rutaDe(indice, otro), nombreDe(indice.porId.get(otro))].join(' › ');
@@ -974,7 +1015,7 @@ export function pintarDetalle(detalle, contexto) {
         ),
         h(
           'button',
-          { type: 'button', class: 'enlace duplicar', title: 'Crea una copia justo debajo, con todo lo que cuelga de él, para usarlo como plantilla. Nace sin nada hecho ni despriorizado.', onclick: () => acciones.duplicar(id) },
+          { type: 'button', class: 'enlace duplicar', title: sinReorganizar ?? 'Crea una copia justo debajo, con todo lo que cuelga de él, para usarlo como plantilla. Nace sin nada hecho ni despriorizado.', disabled: Boolean(sinReorganizar), onclick: () => acciones.duplicar(id) },
           'Duplicar',
         ),
         fueraDeGestion && h('button', { type: 'button', class: 'enlace ver-en-gestion', title: 'Ir a este entregable en la tabla de Gestión', onclick: () => acciones.irAGestion(id) }, 'Ver en Gestión'),
@@ -1034,6 +1075,8 @@ export function pintarDetalle(detalle, contexto) {
         {
           class: 'selector',
           'aria-label': 'Padre',
+          title: sinReorganizar,
+          disabled: Boolean(sinReorganizar),
           dataset: { foco: `detalle:${id}:padre` },
           onchange: (evento) => acciones.cambiarPadre(id, evento.target.value || null),
         },
@@ -1042,7 +1085,7 @@ export function pintarDetalle(detalle, contexto) {
           h('option', { value: p, selected: e.padre === p }, conSangria(p)),
         ),
       ),
-      'Cambiar de padre mueve también todo lo que cuelga de él.',
+      sinReorganizar ?? 'Cambiar de padre mueve también todo lo que cuelga de él.',
     ),
     // Lo que se consulta menos va plegado. La criticidad, la urgencia y los días
     // también están en la fila. El estado no: va arriba, a la vista. El plegable
@@ -1093,6 +1136,6 @@ export function pintarDetalle(detalle, contexto) {
       campoDeFecha(id, contexto),
       campoDeCamino(id, contexto),
     ),
-    h('div', { class: 'detalle-pie' }, h('button', { type: 'button', class: 'peligro', onclick: () => acciones.eliminar(id) }, info.esHoja ? 'Eliminar' : 'Eliminar…')),
+    h('div', { class: 'detalle-pie' }, h('button', { type: 'button', class: 'peligro', title: sinReorganizar, disabled: Boolean(sinReorganizar), onclick: () => acciones.eliminar(id) }, info.esHoja ? 'Eliminar' : 'Eliminar…')),
   );
 }

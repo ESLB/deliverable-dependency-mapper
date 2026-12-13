@@ -48,7 +48,7 @@ lugar de `datos/entregables.json` y arrancarlo de nuevo.
 - **Gestión**: tabla-árbol editable. Crear raíz e hijos, renombrar, mover entre
   hermanos, cambiar de padre, eliminar, despriorizar (el botón ⊘ de la fila), y
   el detalle del entregable seleccionado. Los botones de una fila (+ hijo, ↑, ↓,
-  ⊘, ✕) solo se ven en la que está bajo el cursor, la seleccionada o la que
+  ⊘, ◎, ✕) solo se ven en la que está bajo el cursor, la seleccionada o la que
   tiene el foco; el botón de la cabecera «Entregable» pliega o expande todo
   (también Ctrl+Mayús+Espacio, y Ctrl+Espacio pliega una rama).
   El detalle muestra arriba lo que más se consulta (el estado, con las casillas
@@ -85,7 +85,7 @@ en un control del detalle, se muestra solo. Con el detalle escondido, un clic
 en una tarjeta del Mapa o en una fila del Gantt solo la selecciona.
 
 La barra deja a la vista **Repaso** y **+ Raíz**; lo que se usa menos
-(**Personas**, **Tags**, **Calendario**, **Exportar** y **Ayuda**) va en el menú **Más ▾**, que
+(**Personas**, **Tags**, **Calendario**, **Exportar**, **Quitar todas las marcas** y **Ayuda**) va en el menú **Más ▾**, que
 se cierra al elegir, al hacer clic fuera y con Esc, y se recorre con las
 flechas.
 
@@ -110,7 +110,7 @@ crea una copia justo debajo, al mismo nivel, con todo lo que cuelga de él.
 Sirve de plantilla: se define uno bien y se duplica para cada caso. Se copia lo
 que define el trabajo (personas, días, fechas, tag, descripción…) y se reinicia
 el avance: nada de la copia nace hecho, despriorizado, revisado ni con
-estimación inicial. Así la plantilla puede quedarse despriorizada, sin contar
+estimación inicial, y tampoco marcado para el foco. Así la plantilla puede quedarse despriorizada, sin contar
 ni salir en el Gantt. Solo el de arriba lleva « (copia)», y su nombre queda
 seleccionado para cambiarlo. Las dependencias de algo de dentro pasan a su
 copia; las de fuera se conservan. El original no cambia: una raíz con separador
@@ -128,7 +128,7 @@ diálogo abierto no actúa.
 
 | Tecla | Dónde | Qué hace |
 |---|---|---|
-| Intro | nombre de una fila | Lo confirma y crea el hermano siguiente justo debajo (con un filtro o una búsqueda puestos, solo lo confirma) |
+| Intro | nombre de una fila | Lo confirma y crea el hermano siguiente justo debajo (con un filtro, una búsqueda o el foco puestos, solo lo confirma) |
 | Intro o Esc | uno recién creado y vacío | Lo descarta y termina la racha |
 | Intro | días, o nombre en el detalle | Confirma y sale del campo |
 | Ctrl+Intro | cualquier control de una fila | Crear un hijo, como su «+ hijo» (despliega la rama); en uno recién creado y vacío no hace nada |
@@ -138,6 +138,8 @@ diálogo abierto no actúa.
 | Alt+← | fila | Sacar un nivel: pasa a ser hermano de su padre, justo detrás de él |
 | Ctrl+Espacio | cualquier control de una fila | Plegar o desplegar su rama, como su triángulo; el foco se queda donde está |
 | Ctrl+Mayús+Espacio | cualquier control de una fila | Plegar todo o desplegar todo, como el botón de la cabecera; si su fila desaparece, el foco pasa al nombre de su raíz |
+| Ctrl+. | cualquier control de una fila | Marcarla o desmarcarla para el foco, como su ◎; no escribe nada y el foco se queda donde está |
+| Ctrl+Mayús+. | toda la página (no con un diálogo abierto) | Poner o quitar el foco, como el botón «Foco» |
 | Ctrl+Z | fuera de un campo de texto | Deshacer |
 | Ctrl+Mayús+Z o Ctrl+Y | fuera de un campo de texto | Rehacer |
 | Esc | búsqueda | Borrarla |
@@ -174,19 +176,29 @@ Las tres vistas comparten el resumen general, la exportación a Markdown,
   muestra como una lista, de más a menos urgentes.
 - **Búsqueda** por nombre, sin distinguir mayúsculas ni tildes.
 - **Persona**: solo lo asignado a una persona.
-- **Raíces** (el botón «Todas las raíces», junto al de persona, con dos raíces
-  o más): abre una lista con una casilla por raíz, en el orden del árbol y con
-  las barras entre grupos. Las marcadas se ven, con lo que cuelga de ellas, en
-  las tres vistas (en el Gantt «Por persona», solo sus tareas); ninguna
-  marcada, se ve todo. Marcar no cierra la lista, para elegir varias seguidas;
-  «Ver todas» quita la elección. El botón dice el nombre de la raíz si hay una
-  y «N raíces» si hay varias. Solo esconde: sumas, duración, plazos, el
-  programa del Gantt y el resumen se calculan con todo, y Repaso, Exportar y
-  «Copiar resumen» no cambian. Se recuerda al recargar. Una raíz elegida sale
-  sola si se elimina, se oculta o deja de ser raíz (si no queda ninguna, se ve
-  todo). Una raíz nueva entra sola, y si lo seleccionado queda fuera (algo que
-  se mueve a otra raíz, lo que vuelve al deshacer, un enlace a otro
-  entregable) entra su raíz. El Mapa se encuadra al cambiar la elección.
+- **Foco** (el botón «Foco · N», junto al de persona): para trabajar cada día
+  con unos pocos entregables de cualquier nivel. Se marcan con ◎ en su fila (o
+  Ctrl+. en ella), con «En foco» en su detalle (en las tres vistas) y se ven
+  con ◉ junto al nombre, también en el Mapa y el Gantt. Las marcas son datos:
+  se guardan en el archivo y se deshacen; «Quitar todas las marcas» (en «Más
+  ▾») las quita de una vez. El botón cuenta lo marcado y, pulsado (o con
+  Ctrl+Mayús+.), deja ver solo lo marcado y lo que cuelga de ello, con sus
+  ancestros atenuados como contexto, en las tres vistas (en el Gantt «Por
+  persona», solo sus tareas). Sin marcas está deshabilitado. Puesto o quitado
+  se recuerda al recargar. Solo esconde: sumas, duración, plazos, el programa
+  del Gantt y el resumen se calculan con todo, y se sigue plegando. Cuentan
+  solo las marcas a la vista (no las de lo privado oculto).
+  - Con el foco puesto se actualiza pero no se reorganiza: se cambia todo lo
+    de cada entregable (nombre, estado, días, personas, fechas, marcas…), pero
+    no se crea, no se mueve, no se cambia de nivel ni de padre, no se duplica
+    ni se elimina. Esos botones están deshabilitados y sus atajos solo lo
+    avisan; Intro en un nombre solo lo confirma.
+  - Si se desmarca lo último, el foco se quita solo. Si lo seleccionado queda
+    fuera (lo que vuelve al deshacer, un enlace a otro entregable), el foco se
+    quita con un aviso. Al ponerlo, lo seleccionado que queda fuera deja de
+    estarlo, y se despliega lo que lleva a cada marcado. Desmarcar algo con el
+    foco puesto lo hace desaparecer de la vista. El Mapa se encuadra al poner
+    o quitar el foco.
 - **Solo pendientes**: oculta lo hecho y lo despriorizado. El Gantt ya enseña
   solo lo pendiente.
 
@@ -233,10 +245,12 @@ arriba (meses, y días o semanas; en Meses, años y meses).
 
 Una raíz puede llevar un **separador debajo** (en su detalle): una barra que la
 separa, con lo que cuelga de ella, de la raíz siguiente, para agrupar raíces a
-la vista. Se dibuja en Gestión (no en la lista «Para empezar»), en el Mapa
-(más espacio y una línea) y en la exportación (`---`). No cuenta en nada. La
+la vista. Se dibuja como una banda sólida, más gruesa y oscura que el borde
+entre dos raíces, en Gestión (no en la lista «Para empezar»), en el Mapa (con
+más espacio), en el Gantt «Por entregable» y en la exportación (`---`). No
+cuenta en nada. La
 barra va encima de la raíz siguiente que se ve, así que un grupo sigue
-separado aunque su raíz marcada esté oculta por un filtro, «Solo pendientes» u
+separado aunque su raíz con separador esté oculta por un filtro, «Solo pendientes» u
 «Ocultar privadas».
 
 Una raíz se puede marcar como **privada** en su detalle, y la marca cubre todo
@@ -334,6 +348,7 @@ Un documento con una lista plana; el árbol sale del campo `padre`.
       "despriorizado": false,
       "privado": false,
       "separador": false,
+      "enFoco": false,
       "nota": "",
       "dependeDe": [],
       "asignados": ["ana"],
@@ -366,6 +381,7 @@ Un documento con una lista plana; el árbol sale del campo `padre`.
 | `despriorizado` | booleano | Ya no se tiene que hacer. Sigue en su sitio, pero no cuenta. En una rama cubre todo lo que cuelga de ella. |
 | `privado` | booleano | Raíz privada: se esconde, con todo lo que cuelga de ella, mientras está puesto «Ocultar privadas». Solo puede ser `true` en una raíz. |
 | `separador` | booleano | Raíz con una barra debajo que la separa de la siguiente, para agrupar raíces a la vista. No cuenta en nada. Solo puede ser `true` en una raíz; si el archivo lo trae en otro sitio, se quita al leerlo. |
+| `enFoco` | booleano | Marcado para el foco: con el foco puesto se ve solo lo marcado y lo que cuelga de ello. No cuenta en nada. Una copia nace sin la marca. |
 | `nota` | texto | Lo que la página llama «Descripción»: ayuda memoria, con negrita (`**así**`) y viñetas (líneas que empiezan por `- `). |
 | `dependeDe` | lista de ids | Lo que tiene que estar hecho antes. |
 | `asignados` | lista de ids de personas | Quién se encarga. Vale en hojas y en ramas. |
@@ -436,12 +452,15 @@ editar y el archivo no se toca.
 | Cuándo se hace la copia del día y cuántas se conservan | `servidor/almacen.js`, constante `COPIAS_QUE_SE_CONSERVAN` |
 | Qué dice la Ayuda | `public/vista-ayuda.js`, constante `SECCIONES` |
 | Qué muestra cada filtro y cómo busca la búsqueda | `lib/filtros.js` |
-| Qué entra en el foco (unos entregables y lo que cuelga de ellos) y cuándo cambia solo | `lib/filtros.js`, funciones `idsDelFoco` y `ajustarFoco` |
+| Qué se ve con el foco puesto (lo marcado y lo que cuelga de ello, con sus ancestros de contexto) | `lib/filtros.js`, funciones `idsDelFoco` y `alcanceDelFoco` |
+| Qué no se puede hacer con el foco puesto | `public/piezas.js`, función `motivoParaNoReorganizar`, y `public/app.js`, constante `REORGANIZAN` |
+| Cuándo se quita solo el foco | `public/app.js`, función `revisarFoco` |
 | Orden de la lista «Para empezar» | `lib/filtros.js`, función `ordenarParaEmpezar` |
 | Qué hace falta para terminar un entregable y cuál es su cadena más larga | `lib/camino.js`, función `caminoHasta` |
 | Nombres de persona válidos; qué pasa al renombrar o eliminar; qué cuenta como carga de una persona; cuándo se avisa de una persona repetida en trabajos paralelos | `lib/personas.js` |
 | Qué personas muestra cada entregable | `lib/sumas.js`, función `derivar` |
 | Nombres y colores de tag válidos; qué pasa al cambiar o eliminar un tag; qué colores ofrece la paleta y en qué orden se proponen para un tag nuevo | `lib/tags.js`, constante `PALETA` |
+| Cómo se ve la barra entre grupos de raíces | `public/estilos.css`, variable `--barra-de-grupos` |
 | Cuánto tiñe un tag la fila y la tarjeta | `public/estilos.css`, reglas `.fila.con-tag` y `.nodo.con-tag` |
 | Formato de la exportación | `lib/markdown.js` |
 | Qué dice el resumen en texto para compartir | `lib/resumen.js` |
@@ -519,8 +538,8 @@ Las reglas en vigor:
   (no por saltar días no hábiles). Y de **cruces**: dos hojas con días de una
   misma persona que se pisan. Las estimadas por tamaño no cruzan.
 - La vista Gantt programa siempre el documento a la vista entero (sin lo
-  privado, si está oculto): los filtros, la búsqueda, la persona, las raíces
-  elegidas y el plegado solo esconden filas, nunca cambian una fecha. Lo hecho y lo despriorizado no
+  privado, si está oculto): los filtros, la búsqueda, la persona, el foco
+  y el plegado solo esconden filas, nunca cambian una fecha. Lo hecho y lo despriorizado no
   salen.
 - El repaso reparte el cambio de lo que falta en tres: **avance** (hojas hechas
   y hojas a las que les falta menos), **reestimación** (hojas a las que les
@@ -550,7 +569,7 @@ Las reglas en vigor:
   cambiar las dependencias de un entregable conserva las que apuntan a algo
   oculto. Subir, bajar y meter un nivel pasan de largo a los hermanos que no
   se ven, sea por «Ocultar privadas», por un filtro, por la búsqueda, por la
-  persona, por las raíces elegidas o por «Solo pendientes»: el hermano
+  persona o por «Solo pendientes»: el hermano
   anterior o siguiente es el que está a la vista.
 - Deshacer y rehacer cambian el documento entero por el de antes o el de
   después; la revisión que usa el servidor para detectar otras pestañas nunca

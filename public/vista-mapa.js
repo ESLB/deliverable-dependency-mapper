@@ -8,7 +8,7 @@ import { esRaizPrivada } from '/lib/privado.js';
 import { raicesConBarraEncima } from '/lib/separadores.js';
 import { formatoDias, textoSuma } from '/lib/sumas.js';
 import { h, pintarEn, s } from './dom.js';
-import { QUE_ES_PRIVADA, chipDeFecha, chipDeUrgencia, clasesDeCriticidad, duracionQueMostrar, inicialesDePersonas, nombreDe, pastillaDeCriticidad, sumaCorta, textoDelFoco } from './piezas.js';
+import { QUE_ES_PRIVADA, chipDeFecha, chipDeUrgencia, clasesDeCriticidad, duracionQueMostrar, inicialesDePersonas, nombreDe, pastillaDeCriticidad, senalDeFoco, sumaCorta, textoDelFoco } from './piezas.js';
 
 // Medidas del dibujo, en píxeles a escala 1. Las de la tarjeta deben coincidir con `.nodo` en estilos.css.
 const ANCHO = 264;
@@ -16,7 +16,7 @@ const ALTO = 80;
 const SEPARACION_X = 76;
 const SEPARACION_Y = 14;
 const SEPARACION_ENTRE_RAICES = 34;
-/** Lo que se suma a la separación entre dos grupos de raíces (ver lib/separadores.js); la línea va en medio. */
+/** Lo que se suma a la separación entre dos grupos de raíces (ver lib/separadores.js); la barra va en medio. */
 const SEPARACION_ENTRE_GRUPOS = 46;
 const HOLGURA_DERECHA = 70;
 const MARGEN = 24;
@@ -36,8 +36,8 @@ export function crearMapa(seccion, { acciones }) {
   let camara = { x: MARGEN, y: MARGEN, k: 1 };
   let tamano = { ancho: 0, alto: 0 };
   let encuadrado = false;
-  /** Las raíces enfocadas (ver `idsDelFoco`) con las que se encuadró, como texto: al cambiar, lo que se ve es otro y se vuelve a encuadrar. */
-  let focoEncuadrado = '';
+  /** Si el foco estaba puesto al encuadrar: al ponerlo o quitarlo, lo que se ve es otro y se vuelve a encuadrar. */
+  let focoEncuadrado = false;
   /** Entregable bajo el puntero; si no hay, se resalta el seleccionado. */
   let sobre = null;
   let ultimo = null;
@@ -284,6 +284,7 @@ export function crearMapa(seccion, { acciones }) {
         'div',
         { class: 'nodo-cabecera' },
         h('div', { class: 'nodo-nombre', title: nombre }, info.hecho && h('span', { class: 'visto' }, '✓ '), nombre),
+        e.enFoco && senalDeFoco(),
         chipDeFecha(e, estado.plazos.get(id), estado.ahora),
       ),
       h(
@@ -350,7 +351,7 @@ export function crearMapa(seccion, { acciones }) {
       posicion.set(id, { x: profundidad * (ANCHO + SEPARACION_X), y });
       return y;
     };
-    // Entre grupos de raíces, más aire y una línea a lo ancho. Como en Gestión, se
+    // Entre grupos de raíces, más aire y una barra sólida a lo ancho. Como en Gestión, se
     // decide con el documento entero para que lo oculto no deshaga los grupos.
     const conBarra = raicesConBarraEncima(estado.doc.entregables, visibles);
     /** Altura de cada línea entre grupos: a medio camino entre el final de un grupo y el principio del siguiente. */
@@ -438,9 +439,9 @@ export function crearMapa(seccion, { acciones }) {
     );
 
     // Como al abrir el mapa: a lo ancho, desde arriba a la izquierda. Si el foco
-    // cambió mientras se veía otra vista, se encuadra al volver.
-    // El foco es un conjunto: el orden en que se marcaron no cuenta.
-    const foco = [...estado.ui.foco].sort().join('\n');
+    // se puso o se quitó mientras se veía otra vista, se encuadra al volver.
+    // Marcar o desmarcar con el foco puesto no mueve el mapa.
+    const foco = estado.ui.focoPuesto;
     if (foco !== focoEncuadrado) encuadrado = false;
     if (!encuadrado) {
       encuadrado = encuadrar('ancho');

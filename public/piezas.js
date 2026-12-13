@@ -2,6 +2,7 @@
 
 import { ancestros } from '/lib/arbol.js';
 import { caminoHasta } from '/lib/camino.js';
+import { marcados } from '/lib/filtros.js';
 import { diasDeCalendarioEntre, formatoFecha, formatoFechaLargo } from '/lib/fechas.js';
 import { bloquesDeNota, textoPlanoDeNota } from '/lib/notas.js';
 import { ETIQUETAS } from '/lib/reglas.js';
@@ -11,22 +12,51 @@ import { h } from './dom.js';
 export const nombreDe = (entregable) => entregable.nombre.trim() || '(sin nombre)';
 
 /**
- * Cómo nombrar lo enfocado (ver `idsDelFoco`) en las frases de una vista
- * vacía: «Nombre» si es una raíz, «las 3 raíces elegidas» si son varias (sin
- * listarlas: ya lo dice su control), o null sin foco.
+ * Cómo nombrar lo enfocado en las frases de una vista vacía: «lo que está en
+ * foco» con el foco puesto (y algo marcado), o null.
  */
 export function textoDelFoco({ ui, derivados }) {
-  const enfocados = ui.foco.filter((id) => derivados.indice.porId.has(id));
-  if (enfocados.length === 0) return null;
-  return enfocados.length === 1 ? `«${nombreDe(derivados.indice.porId.get(enfocados[0]))}»` : `las ${enfocados.length} raíces elegidas`;
+  return ui.focoPuesto && marcados(derivados.indice).length > 0 ? 'lo que está en foco' : null;
+}
+
+/** La marca del foco: en el botón de la fila, sin poner (◎) o puesta (◉); junto al nombre, solo puesta. */
+export const MARCA_DE_FOCO = { sin: '◎', con: '◉' };
+
+export const QUE_ES_EN_FOCO = 'Marcado para trabajar con él: con «Foco» puesto en la barra (Ctrl+Mayús+.), solo se ve lo marcado y lo que cuelga de ello.';
+
+/** Junto al nombre de lo marcado, en la fila, la tarjeta del Mapa y la fila del Gantt. Solo lo dice: se marca en la fila o en el detalle. */
+export function senalDeFoco() {
+  return h('span', { class: 'marca en-foco', role: 'img', title: 'En foco', 'aria-label': 'En foco' }, MARCA_DE_FOCO.con);
+}
+
+/**
+ * Con el foco puesto se actualiza pero no se reorganiza: no se crea, no se
+ * mueve, no se duplica ni se elimina. Lo que se ve es una parte del árbol, y
+ * para cambiar su forma conviene ver el contexto. Es la regla que siguen los
+ * botones (deshabilitados, con esto de título) y las acciones de app.js.
+ * @returns {string|null} por qué no se puede, o null si se puede
+ */
+export function motivoParaNoReorganizar({ ui }) {
+  return ui.focoPuesto ? 'Con el foco puesto no se reorganiza. Quítalo (Ctrl+Mayús+.) para crear, mover o eliminar.' : null;
+}
+
+/**
+ * Ctrl+. marca o desmarca el entregable de la fila (en Gestión) y
+ * Ctrl+Mayús+. pone o quita el foco (en toda la página). Se mira la tecla
+ * física: en un teclado español, Mayús+. da «:». Como en los demás atajos, en
+ * Mac vale también Cmd.
+ * @returns {'marca'|'foco'|null} null si la tecla no es ninguno de los dos
+ */
+export function atajoDeFoco(evento) {
+  if (evento.code !== 'Period' || evento.altKey || evento.isComposing || !(evento.ctrlKey || evento.metaKey)) return null;
+  return evento.shiftKey ? 'foco' : 'marca';
 }
 
 /**
  * Plegar todo o desplegar todo en Gestión y en el Gantt, que comparten el
  * plegado. `ramas`: todas las que se pueden plegar. `hayExpandido`: si hay algo
  * desplegado a la vista, y entonces toca plegar; si no, desplegar. Lo de dentro
- * de una rama plegada no se ve: basta con mirar las raíces que se ven (con
- * foco, solo las elegidas).
+ * de una rama plegada no se ve: basta con mirar las raíces que se ven.
  */
 export function plegadoDeTodo({ derivados, filtrado, ui }) {
   const { indice } = derivados;

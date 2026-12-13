@@ -121,6 +121,7 @@ test('normalizar: rellena los campos opcionales omitidos', () => {
     despriorizado: false,
     privado: false,
     separador: false,
+    enFoco: false,
     nota: '',
     dependeDe: [],
     asignados: [],
