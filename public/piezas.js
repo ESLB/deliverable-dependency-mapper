@@ -10,6 +10,17 @@ import { h } from './dom.js';
 
 export const nombreDe = (entregable) => entregable.nombre.trim() || '(sin nombre)';
 
+/**
+ * Cómo nombrar lo enfocado (ver `idsDelFoco`) en las frases de una vista
+ * vacía: «Nombre» si es una raíz, «las 3 raíces elegidas» si son varias (sin
+ * listarlas: ya lo dice su control), o null sin foco.
+ */
+export function textoDelFoco({ ui, derivados }) {
+  const enfocados = ui.foco.filter((id) => derivados.indice.porId.has(id));
+  if (enfocados.length === 0) return null;
+  return enfocados.length === 1 ? `«${nombreDe(derivados.indice.porId.get(enfocados[0]))}»` : `las ${enfocados.length} raíces elegidas`;
+}
+
 export const QUE_ES_PRIVADA = 'Con «Ocultar privadas» puesto, esta raíz y todo lo que cuelga de ella no se ven ni cuentan en nada.';
 
 export const QUE_ES_SEPARADOR = 'Una barra entre esta raíz y la siguiente, para agrupar raíces a la vista. No cuenta en nada.';

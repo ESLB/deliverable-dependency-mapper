@@ -50,14 +50,20 @@ lugar de `datos/entregables.json` y arrancarlo de nuevo.
   el detalle del entregable seleccionado. Los botones de una fila (+ hijo, ↑, ↓,
   ⊘, ✕) solo se ven en la que está bajo el cursor, la seleccionada o la que
   tiene el foco; el botón de la cabecera «Entregable» pliega o expande todo.
-  El detalle muestra arriba lo que más se consulta (personas, tag, descripción,
-  dependencias y padre) y, en un plegable cerrado de entrada, «Estado,
-  criticidad, urgencia, días y fechas»: hecho, despriorizado, privada y
-  separador (en una raíz), criticidad, urgencia, días que faltan y estimación
+  El detalle muestra arriba lo que más se consulta (el estado, con las casillas
+  **Hecho** y **Despriorizado**, personas, tag, descripción, dependencias y
+  padre) y, en un plegable cerrado de entrada, «Criticidad, urgencia, días y
+  fechas»: privada y separador (en una raíz), criticidad, urgencia, días que faltan y estimación
   inicial, suma y duración, tamaño (solo mientras falta definirlo),
   paralelizable, inicio, fecha tentativa y si llega, y lo que falta para
   terminarlo. El plegable se recuerda abierto o cerrado al recargar,
   y se abre solo si algo pide el foco dentro de él.
+
+  **Hecho** se marca solo en el detalle: en la fila no hay casilla (un clic
+  suelto lo marcaba sin querer), y lo hecho se ve tachado y con una ✓ que no
+  se pulsa. Marcar como hecho algo con hijos pide confirmación y dice cuántos
+  pendientes cuelgan de él; desmarcar o marcar una hoja, no. Todo se deshace
+  con Ctrl+Z. En el Mapa y en el Gantt se marca en el mismo detalle.
 - **Mapa**: el mismo árbol dibujado, con las dependencias como flechas. Las
   tarjetas no se editan ni se arrastran: un clic en una la selecciona y muestra
   a su derecha el mismo detalle de Gestión, que sí se edita. Sin nada
@@ -140,6 +146,19 @@ Las tres vistas comparten el resumen general, la exportación a Markdown,
   muestra como una lista, de más a menos urgentes.
 - **Búsqueda** por nombre, sin distinguir mayúsculas ni tildes.
 - **Persona**: solo lo asignado a una persona.
+- **Raíces** (el botón «Todas las raíces», junto al de persona, con dos raíces
+  o más): abre una lista con una casilla por raíz, en el orden del árbol y con
+  las barras entre grupos. Las marcadas se ven, con lo que cuelga de ellas, en
+  las tres vistas (en el Gantt «Por persona», solo sus tareas); ninguna
+  marcada, se ve todo. Marcar no cierra la lista, para elegir varias seguidas;
+  «Ver todas» quita la elección. El botón dice el nombre de la raíz si hay una
+  y «N raíces» si hay varias. Solo esconde: sumas, duración, plazos, el
+  programa del Gantt y el resumen se calculan con todo, y Repaso, Exportar y
+  «Copiar resumen» no cambian. Se recuerda al recargar. Una raíz elegida sale
+  sola si se elimina, se oculta o deja de ser raíz (si no queda ninguna, se ve
+  todo). Una raíz nueva entra sola, y si lo seleccionado queda fuera (algo que
+  se mueve a otra raíz, lo que vuelve al deshacer, un enlace a otro
+  entregable) entra su raíz. El Mapa se encuadra al cambiar la elección.
 - **Solo pendientes**: oculta lo hecho y lo despriorizado. El Gantt ya enseña
   solo lo pendiente.
 
@@ -388,6 +407,7 @@ editar y el archivo no se toca.
 | Cuándo se hace la copia del día y cuántas se conservan | `servidor/almacen.js`, constante `COPIAS_QUE_SE_CONSERVAN` |
 | Qué dice la Ayuda | `public/vista-ayuda.js`, constante `SECCIONES` |
 | Qué muestra cada filtro y cómo busca la búsqueda | `lib/filtros.js` |
+| Qué entra en el foco (unos entregables y lo que cuelga de ellos) y cuándo cambia solo | `lib/filtros.js`, funciones `idsDelFoco` y `ajustarFoco` |
 | Orden de la lista «Para empezar» | `lib/filtros.js`, función `ordenarParaEmpezar` |
 | Qué hace falta para terminar un entregable y cuál es su cadena más larga | `lib/camino.js`, función `caminoHasta` |
 | Nombres de persona válidos; qué pasa al renombrar o eliminar; qué cuenta como carga de una persona; cuándo se avisa de una persona repetida en trabajos paralelos | `lib/personas.js` |
@@ -412,8 +432,8 @@ Las reglas en vigor:
   cuenta por su estimación inicial; si se desmarca, vuelve a faltarle lo que le
   faltaba. Una rama solo queda hecha cuando se marca: aunque todos sus hijos
   lo estén, sigue pendiente (con 0 d por hacer) y sigue bloqueando a lo que la
-  espera hasta que se da por terminada. Su casilla lo recuerda al pasar por
-  encima.
+  espera hasta que se da por terminada. Su detalle lo recuerda junto a la
+  casilla «Hecho».
 - La **duración** es lo que tarda lo pendiente contando lo que se hace a la
   vez; la suma sigue siendo el esfuerzo. Tiene dos partes: lo que va en fila,
   que se suma, y lo paralelizable, de lo que cuenta solo lo más largo. Una hoja
@@ -470,8 +490,8 @@ Las reglas en vigor:
   (no por saltar días no hábiles). Y de **cruces**: dos hojas con días de una
   misma persona que se pisan. Las estimadas por tamaño no cruzan.
 - La vista Gantt programa siempre el documento a la vista entero (sin lo
-  privado, si está oculto): los filtros, la búsqueda, la persona y el plegado
-  solo esconden filas, nunca cambian una fecha. Lo hecho y lo despriorizado no
+  privado, si está oculto): los filtros, la búsqueda, la persona, las raíces
+  elegidas y el plegado solo esconden filas, nunca cambian una fecha. Lo hecho y lo despriorizado no
   salen.
 - El repaso reparte el cambio de lo que falta en tres: **avance** (hojas hechas
   y hojas a las que les falta menos), **reestimación** (hojas a las que les
@@ -501,8 +521,8 @@ Las reglas en vigor:
   cambiar las dependencias de un entregable conserva las que apuntan a algo
   oculto. Subir, bajar y meter un nivel pasan de largo a los hermanos que no
   se ven, sea por «Ocultar privadas», por un filtro, por la búsqueda, por la
-  persona o por «Solo pendientes»: el hermano anterior o siguiente es el que
-  está a la vista.
+  persona, por las raíces elegidas o por «Solo pendientes»: el hermano
+  anterior o siguiente es el que está a la vista.
 - Deshacer y rehacer cambian el documento entero por el de antes o el de
   después; la revisión que usa el servidor para detectar otras pestañas nunca
   retrocede. Crear un entregable, escribir su nombre y moverlo con el teclado

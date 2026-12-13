@@ -59,7 +59,7 @@ Arriba de todo, el resumen: días confirmados, hojas no definidas y ramas con el
       `- **Gestión** es donde se trabaja: una tabla-árbol en la que se crea, se ordena y se edita.
 - **Mapa** dibuja el mismo árbol de izquierda a derecha, con las dependencias como flechas: A → B quiere decir que B espera a A. Sirve para ver el conjunto y qué bloquea a qué. Las tarjetas no se editan ni se mueven: lo seleccionado se edita en el detalle.
 
-El **detalle** del entregable seleccionado va a la derecha (debajo, si la ventana es estrecha) y es el mismo en todas las vistas, también en el Gantt. Arriba, lo que más se consulta: personas, tag, descripción, dependencias y padre. El resto está en el plegable «Estado, criticidad, urgencia, días y fechas».
+El **detalle** del entregable seleccionado va a la derecha (debajo, si la ventana es estrecha) y es el mismo en todas las vistas, también en el Gantt. Arriba, lo que más se consulta: si está hecho o despriorizado, personas, tag, descripción, dependencias y padre. El resto está en el plegable «Criticidad, urgencia, días y fechas».
 
 Para que no distraiga, **»** en su cabecera lo esconde y la tabla o el mapa ocupan todo el ancho; la pestaña **« Detalle** del borde lo vuelve a mostrar. Se recuerda al recargar.
 
@@ -146,8 +146,8 @@ Los botones de una fila (+ hijo, ↑, ↓, ⊘ y ✕) aparecen al pasar el rató
 - **Inicio (no antes de)**: el día a partir del cual se puede empezar. Sin él, el Gantt lo pone en cuanto se pueda. Lo heredan los que cuelgan de él (manda el más tardío). No cambia ninguna cuenta.
 - **Tamaño**: una idea a ojo para lo que falta definir (una hoja sin días o una rama con algo sin definir), de ${TAMANOS_DE_AYUDA}. Solo sirve para dibujarlo en el Gantt: no entra en sumas ni en «llega / no llega». Se ofrece solo mientras falte definir.
 - **Depende de**: lo que tiene que estar hecho antes. Mientras siga pendiente, el entregable y lo que cuelga de él están **bloqueados**.
-- **Hecho**: en una rama cubre todo lo que cuelga. Una rama no queda hecha sola aunque lo estén sus hijos: hay que marcarla.
-- **Despriorizado** (⊘ en la fila): ya no se tiene que hacer. Sigue en su sitio, pero no suma, no bloquea ni cuenta como hecho. En una rama cubre todo lo que cuelga.
+- **Hecho**: se marca en el detalle, arriba; en la fila, lo hecho va tachado y con ✓. En una rama cubre todo lo que cuelga, así que marcarla pide confirmación. Una rama no queda hecha sola aunque lo estén sus hijos: hay que marcarla.
+- **Despriorizado** (en el detalle, o ⊘ en la fila): ya no se tiene que hacer. Sigue en su sitio, pero no suma, no bloquea ni cuenta como hecho. En una rama cubre todo lo que cuelga.
 - **Para terminarlo** (en el detalle): todo el esfuerzo necesario, contando lo que espera, y la cadena más larga de hojas que se esperan unas a otras.`,
       {
         leyenda: [
@@ -157,6 +157,7 @@ Los botones de una fila (+ hijo, ↑, ↓, ⊘ y ✕) aparecen al pasar el rató
           ['incompleto', 'Rama con el desglose incompleto.'],
           ['fecha-no-llega', 'Fecha tentativa, bajo el nombre. En rojo si no llega o ya pasó.'],
           ['fecha-justo', 'En naranja si llega justo: menos de un día hábil de margen.'],
+          ['hecho', 'Hecho. El nombre va tachado. Solo lo dice: se marca en el detalle.'],
           ['despriorizado', 'Ya no se tiene que hacer. El nombre va en cursiva.'],
         ],
       },
@@ -170,6 +171,7 @@ Los botones de una fila (+ hijo, ↑, ↓, ⊘ y ✕) aparecen al pasar el rató
 
 - **Filtros**: Todos; Criticidad Alta; Por definir (hojas pendientes sin días y ramas pendientes con el desglose incompleto); Para empezar (hojas pendientes que no esperan a nada, en Gestión como una lista de más a menos urgentes).
 - **Buscar**: por nombre, sin distinguir mayúsculas ni tildes. Con varias palabras, tienen que estar todas. Esc la borra.
+- **Raíces** (el botón «Todas las raíces»): marca en su lista una o varias, y solo se ven ellas y lo que cuelga de ellas, en las tres vistas. La lista no se cierra al marcar; **Ver todas** quita la elección. Aparece cuando hay dos raíces o más. Una raíz nueva entra sola, y si lo seleccionado queda fuera (al moverlo, al deshacer, al seguir un enlace) entra su raíz. Las sumas, las fechas y el resumen no cambian: solo esconde.
 - **Persona**: solo lo asignado a esa persona. Aparece cuando hay personas.
 - **Solo pendientes**: oculta lo hecho y lo despriorizado.
 
@@ -285,7 +287,7 @@ Con **Ocultar privadas** puesto, ni lo copiado ni lo exportado trae nada privado
 - **Para volver a una copia**: detén el programa, pon la copia en lugar del archivo, con el mismo nombre, y arráncalo otra vez.
 - Si el archivo cambia por fuera mientras la página está abierta (desde otra pestaña, o a mano), la página deja de guardar para no pisarlo y pide recargar.
 - Si el archivo está dañado, la página avisa y no lo toca.
-- Lo que es de la pantalla (vista, filtro, plegado, detalle escondido, Ocultar privadas, modo y escala del Gantt) se recuerda en este navegador, no en el archivo.`,
+- Lo que es de la pantalla (vista, filtro, raíces elegidas, plegado, detalle escondido, Ocultar privadas, modo y escala del Gantt) se recuerda en este navegador, no en el archivo.`,
     ],
   },
 ];
@@ -312,6 +314,7 @@ const PIEZAS = {
   'urgencia-media': () => h('span', { class: 'chip urg-media' }, ETIQUETAS.media),
   'urgencia-baja': () => h('span', { class: 'chip urg-baja' }, ETIQUETAS.baja),
   bloqueado: () => h('span', { class: 'marca bloqueado' }, 'bloqueado'),
+  hecho: () => h('span', { class: 'marca hecho' }, '✓'),
   despriorizado: () => h('span', { class: 'marca despriorizado' }, 'despriorizado'),
   privada: () => h('span', { class: 'marca privado' }, 'privada'),
   incompleto: () => h('span', { class: 'marca incompleto' }, 'incompleto'),

@@ -12,7 +12,7 @@ import { raicesConBarraEncima } from '/lib/separadores.js';
 import { formatoDias, textoSuma } from '/lib/sumas.js';
 import { ordenarTags } from '/lib/tags.js';
 import { h, pintarEn } from './dom.js';
-import { QUE_ES_PRIVADA, QUE_ES_SEPARADOR, caminoQueMostrar, chipsDePersonas, clasesDeCriticidad, diasEscritos, duracionQueMostrar, fechaQueMostrar, lineaDeFecha, nombreDe, notaConFormato, origenDeCriticidad, resumenDeNota, rutaDe, textoDeCadena, textoDeRevision, textoDeSolape, textoDeTodo, tituloDeCriticidad } from './piezas.js';
+import { QUE_ES_PRIVADA, QUE_ES_SEPARADOR, caminoQueMostrar, chipsDePersonas, clasesDeCriticidad, diasEscritos, duracionQueMostrar, fechaQueMostrar, lineaDeFecha, nombreDe, notaConFormato, origenDeCriticidad, resumenDeNota, rutaDe, textoDeCadena, textoDeRevision, textoDeSolape, textoDeTodo, textoDelFoco, tituloDeCriticidad } from './piezas.js';
 
 const DE_MAYOR_A_MENOR = [...NIVELES].reverse();
 
@@ -69,16 +69,17 @@ function controles(id, prefijo, { estado, acciones }) {
         onkeydown: (evento) => acciones.teclaEnNombre(id, evento),
       }),
 
+    // Solo está en el detalle: en la fila, un clic suelto lo marcaba sin querer.
+    // Marcar algo con hijos pide confirmación (ver `marcarHecho` en app.js).
     hecho: () =>
       h('input', {
         class: 'casilla-hecho',
         type: 'checkbox',
         checked: info.hecho,
         disabled: info.despriorizado || info.motivoHecho === 'heredado',
-        title: info.despriorizado ? 'Está despriorizado: no cuenta como hecho ni como pendiente.' : (MOTIVO_DE_HECHO[info.motivoHecho] ?? (info.porCerrar ? QUE_ES_POR_CERRAR : 'Marcar como hecho')),
         'aria-label': 'Hecho',
         dataset: foco('hecho'),
-        onchange: (evento) => acciones.actualizar(id, { hecho: evento.target.checked }),
+        onchange: (evento) => acciones.marcarHecho(id, evento.target.checked),
       }),
 
     despriorizado: () =>
@@ -329,7 +330,6 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
         'div',
         { class: 'celda-nombre', style: { '--nivel': enLista ? '0' : String(info.profundidad) } },
         !enLista && alternador,
-        c.hecho(),
         // La fecha y lo paralelizable van en una segunda línea, debajo del nombre, para no quitarle sitio.
         h(
           'div',
@@ -349,6 +349,8 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
             ),
         ),
         ruta && h('span', { class: 'ruta-en-lista', title: ruta }, ruta),
+        // Se ve qué está hecho, pero desde la fila no se puede marcar: eso va en el detalle.
+        info.hecho && h('span', { class: 'marca hecho', role: 'img', title: MOTIVO_DE_HECHO[info.motivoHecho] ?? 'Hecho', 'aria-label': 'Hecho' }, '✓'),
         info.bloqueado && h('span', { class: 'marca bloqueado', title: `Espera a: ${bloqueos.join(', ')}` }, 'bloqueado'),
         info.despriorizado && h('span', { class: 'marca despriorizado', title: MOTIVO_DE_DESPRIORIZADO[info.motivoDespriorizado] ?? QUE_ES_DESPRIORIZAR }, 'despriorizado'),
         esRaizPrivada(e) && h('span', { class: 'marca privado', title: QUE_ES_PRIVADA }, 'privada'),
@@ -389,8 +391,8 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
 function alternadorDeTodo({ estado, acciones }, filtroActivo) {
   const { indice } = estado.derivados;
   const ramas = [...indice.porId.keys()].filter((id) => indice.hijos.get(id).length > 0);
-  // Lo de dentro de una rama plegada no se ve: basta con mirar las raíces.
-  const hayExpandido = indice.hijos.get(null).some((raiz) => indice.hijos.get(raiz).length > 0 && !estado.ui.colapsadosGestion.has(raiz));
+  // Lo de dentro de una rama plegada no se ve: basta con mirar las raíces que se ven (con foco, solo las elegidas).
+  const hayExpandido = indice.hijos.get(null).filter((raiz) => estado.filtrado.visibles.has(raiz)).some((raiz) => indice.hijos.get(raiz).length > 0 && !estado.ui.colapsadosGestion.has(raiz));
   const titulo = hayExpandido ? 'Contraer todo: dejar solo las raíces' : 'Expandir todo';
   return h(
     'button',
@@ -433,7 +435,10 @@ export function pintarTabla(tabla, contexto) {
 
   if (filas.length === 0) {
     const { acciones } = contexto;
+    const enfocado = textoDelFoco(estado);
     let mensaje = 'Ningún entregable coincide con el filtro o la búsqueda.';
+    // Con foco, sin filtro ni búsqueda, solo «Solo pendientes» puede dejarlo vacío.
+    if (enfocado) mensaje = hayFiltro(estado.ui) ? `Nada de ${enfocado} coincide con el filtro o la búsqueda.` : `En ${enfocado} no queda nada pendiente.`;
     if (indice.porId.size === 0) {
       // Quien abre la herramienta por primera vez llega aquí: se le dice por dónde empezar y dónde está la Ayuda.
       mensaje = [
@@ -443,7 +448,9 @@ export function pintarTabla(tabla, contexto) {
         h('button', { type: 'button', class: 'enlace', onclick: acciones.abrirAyuda }, 'Ayuda'),
         ', también en «Más ▾».',
       ];
-    } else if (enLista && estado.ui.busqueda.trim() === '') mensaje = 'No hay nada para empezar: lo pendiente está bloqueado o ya está todo hecho.';
+    } else if (enLista && estado.ui.busqueda.trim() === '') {
+      mensaje = `No hay nada para empezar${enfocado ? ` en ${enfocado}` : ''}: lo pendiente está bloqueado o ya está todo hecho.`;
+    }
     pintarEn(tabla, h('p', { class: 'vacio' }, mensaje));
     return;
   }
@@ -770,6 +777,32 @@ function campoDeCamino(id, { estado, acciones }) {
   );
 }
 
+/**
+ * Hecho y despriorizado, juntos y a la vista: son lo que decide si algo cuenta.
+ * Son casillas con su rótulo, lejos de lo que se pulsa a menudo (el nombre
+ * está encima, pero es un campo de texto). La ayuda solo aparece cuando hay
+ * algo que explicar: por qué está así sin haberlo marcado, o que ya se puede cerrar.
+ */
+function campoDeEstado(id, c, { estado }) {
+  const info = estado.derivados.porId.get(id);
+  let tituloDeHecho = info.esHoja ? 'Marcar como hecha' : 'Marcar como hecho, con todo lo que cuelga de él. Pide confirmación.';
+  if (info.despriorizado) tituloDeHecho = 'Está despriorizado: no cuenta como hecho ni como pendiente.';
+  else if (MOTIVO_DE_HECHO[info.motivoHecho]) tituloDeHecho = MOTIVO_DE_HECHO[info.motivoHecho];
+  const ayuda = MOTIVO_DE_DESPRIORIZADO[info.motivoDespriorizado] ?? MOTIVO_DE_HECHO[info.motivoHecho] ?? (info.porCerrar ? QUE_ES_POR_CERRAR : null);
+  const casilla = (control, rotulo, titulo, activa, clase) =>
+    h('label', { class: ['casilla-de-estado', clase, activa && 'activa', control.disabled && 'deshabilitada'], title: titulo }, control, rotulo);
+  return campo(
+    'Estado',
+    h(
+      'div',
+      { class: 'estado-campos' },
+      casilla(c.hecho(), 'Hecho', tituloDeHecho, info.hecho, 'de-hecho'),
+      casilla(c.despriorizado(), 'Despriorizado', MOTIVO_DE_DESPRIORIZADO[info.motivoDespriorizado] ?? QUE_ES_DESPRIORIZAR, info.despriorizado, 'de-despriorizado'),
+    ),
+    ayuda,
+  );
+}
+
 /** Cómo va una dependencia: solo bloquea mientras sigue pendiente. */
 function estadoDeDependencia(info) {
   if (info.despriorizado) return h('span', { class: 'dependencia-estado despriorizada', title: 'Ya no se tiene que hacer, así que no bloquea.' }, 'despriorizado');
@@ -850,7 +883,8 @@ export function pintarDetalle(detalle, contexto) {
       botonDeEsconder(acciones),
     ),
     campo('Nombre', c.nombre()),
-    // Lo que más se consulta va arriba: quién, qué tag, de qué se trata, de qué depende y de dónde cuelga.
+    // Lo que más se consulta va arriba: si está hecho, quién, qué tag, de qué se trata, de qué depende y de dónde cuelga.
+    campoDeEstado(id, c, contexto),
     campoDePersonas(id, contexto),
     campoDeTag(id, contexto),
     campoDeNota(id, contexto),
@@ -912,8 +946,8 @@ export function pintarDetalle(detalle, contexto) {
       'Cambiar de padre mueve también todo lo que cuelga de él.',
     ),
     // Lo que se consulta menos va plegado. La criticidad, la urgencia y los días
-    // también están en la fila, y el estado se ve en sus marcas. El plegable se
-    // abre solo si algo pide el foco dentro de él (ver `darFoco` en app.js).
+    // también están en la fila. El estado no: va arriba, a la vista. El plegable
+    // se abre solo si algo pide el foco dentro de él (ver `darFoco` en app.js).
     h(
       'details',
       {
@@ -921,21 +955,7 @@ export function pintarDetalle(detalle, contexto) {
         open: estado.ui.detalleAbierto,
         ontoggle: (evento) => acciones.abrirDetalle(evento.target.open),
       },
-      h('summary', 'Estado, criticidad, urgencia, días y fechas'),
-      h(
-        'label',
-        { class: 'campo-en-linea' },
-        c.hecho(),
-        'Hecho',
-        MOTIVO_DE_HECHO[info.motivoHecho] && h('span', { class: 'ayuda' }, ` — ${MOTIVO_DE_HECHO[info.motivoHecho]}`),
-        info.porCerrar && h('span', { class: 'ayuda' }, ` — ${QUE_ES_POR_CERRAR}`),
-      ),
-      h(
-        'div',
-        { class: 'campo' },
-        h('label', { class: 'campo-en-linea junto-a-su-ayuda' }, c.despriorizado(), 'Despriorizado'),
-        h('p', { class: 'ayuda' }, MOTIVO_DE_DESPRIORIZADO[info.motivoDespriorizado] ?? QUE_ES_DESPRIORIZAR),
-      ),
+      h('summary', e.padre === null ? 'Criticidad, urgencia, días, fechas, privada y separador' : 'Criticidad, urgencia, días y fechas'),
       // Solo una raíz se marca como privada o lleva separador: las dos marcas son de la raíz entera.
       e.padre === null &&
         h(

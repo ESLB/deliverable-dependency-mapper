@@ -98,7 +98,7 @@ button.peligro:hover:not(:disabled) { background: var(--alta); color: #fff; }
 .barra h1 { margin: 0 6px 0 0; font-size: 17px; }
 /* Botones algo más estrechos que en el resto: la barra tiene que caber en una línea. */
 .barra button { padding: 5px 9px; }
-.espacio { flex: 1; }
+.barra-fin { display: flex; align-items: center; gap: 10px 12px; margin-left: auto; }
 
 .segmento { display: inline-flex; border: 1px solid var(--linea-fuerte); border-radius: 7px; overflow: hidden; }
 .segmento button { border: 0; border-radius: 0; background: transparent; }
@@ -116,6 +116,11 @@ button.peligro:hover:not(:disabled) { background: var(--alta); color: #fff; }
 
 .filtro-persona { max-width: 190px; padding: 5px 8px; border: 1px solid var(--linea-fuerte); border-radius: 6px; background: var(--superficie); cursor: pointer; text-overflow: ellipsis; }
 .filtro-persona.activo { border-color: var(--acento); background: var(--acento-suave); font-weight: 600; }
+/* Las raíces a la vista: un botón con la forma del selector de persona. Más
+   estrecho, porque los nombres de raíz suelen ser largos y la barra tiene que
+   caber en una línea: el nombre se recorta, la flecha no. */
+.barra .filtro-foco { display: inline-flex; align-items: baseline; gap: 6px; max-width: 170px; padding: 5px 8px; white-space: nowrap; }
+.filtro-foco-texto { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 .conmutador { display: inline-flex; align-items: center; gap: 5px; color: var(--tinta-2); cursor: pointer; }
 /* Mientras oculta algo se nota: lo que se ve no es todo. */
@@ -155,6 +160,13 @@ button.peligro:hover:not(:disabled) { background: var(--alta); color: #fff; }
 .menu button:is(:hover, :focus-visible):not(:disabled) { background: var(--acento-suave); }
 .menu button:focus-visible { outline-offset: -2px; }
 .menu-separador { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--linea); }
+/* Raíces a la vista: «Ver todas» queda fija arriba y las casillas se desplazan
+   si no caben (el alto máximo lo pone app.js, según dónde está el botón). */
+.menu-foco { max-width: min(340px, calc(100vw - 16px)); overflow: hidden; }
+.menu-foco-lista { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
+.menu-foco-raiz { display: flex; align-items: baseline; gap: 8px; padding: 5px 10px; border-radius: 5px; cursor: pointer; overflow-wrap: anywhere; }
+.menu-foco-raiz:hover, .menu-foco-raiz:has(:focus-visible) { background: var(--acento-suave); }
+.menu-foco-raiz input { flex: none; margin: 0; }
 
 /* --- Resumen -------------------------------------------------------------- */
 
@@ -219,6 +231,8 @@ button.peligro:hover:not(:disabled) { background: var(--alta); color: #fff; }
 .marca.bloqueado, .marca.incompleto { color: var(--aviso); background: var(--aviso-suave); font-weight: 600; }
 .marca.despriorizado { background: transparent; box-shadow: inset 0 0 0 1px var(--linea-fuerte); font-style: italic; }
 .marca.privado { background: transparent; box-shadow: inset 0 0 0 1px var(--linea-fuerte); }
+/* Solo dice que está hecho: no se pulsa (se marca en el detalle). */
+.marca.hecho { padding: 0 2px; background: transparent; color: var(--hecho); font-size: 13px; font-weight: 700; line-height: 1.3; }
 .marca.fecha { color: var(--tinta); font-variant-numeric: tabular-nums; }
 /* Fecha a la que algo pendiente no llega, o que ya pasó. Donde hay sitio lo dice también con texto. */
 .marca.fecha:is(.vencida, .no-llega) { color: var(--alta); background: transparent; box-shadow: inset 0 0 0 1px var(--alta); font-weight: 600; }
@@ -350,7 +364,6 @@ main { flex: 1; min-height: 0; display: flex; gap: 12px; align-items: stretch; p
 .celda-nombre { display: flex; align-items: flex-start; gap: 6px; padding-left: calc(var(--nivel) * 22px); overflow: hidden; }
 .celda-nombre > .marca { flex: none; margin-top: 4px; }
 .celda-nombre > .alternar { margin-top: 2px; }
-.celda-nombre > .casilla-hecho { margin-top: 6px; }
 .alternar { flex: none; width: 22px; height: 22px; padding: 0; border: 0; background: transparent; color: var(--tinta-2); font-size: 17px; line-height: 1; }
 /* En la cabecera, el que pliega o expande todo, en la misma columna que las flechas de las filas y sin hacerla más alta. */
 .cabecera-nombre { display: flex; align-items: center; gap: 6px; }
@@ -455,6 +468,14 @@ main { flex: 1; min-height: 0; display: flex; gap: 12px; align-items: stretch; p
 .campo-rotulo { margin-bottom: 3px; color: var(--tinta-2); font-size: 12px; font-weight: 600; }
 .campo-en-linea { display: flex; align-items: baseline; gap: 6px; margin-bottom: 12px; cursor: pointer; }
 .campo-en-linea.junto-a-su-ayuda { margin-bottom: 0; }
+/* Hecho y despriorizado en el detalle: casillas con su rótulo dentro de un recuadro, para que se vean como un control y se acierte al pulsar. */
+.estado-campos { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.casilla-de-estado { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px 4px 9px; border: 1px solid var(--linea-fuerte); border-radius: 6px; background: var(--superficie); cursor: pointer; }
+.casilla-de-estado:hover:not(.deshabilitada) { background: var(--superficie-2); }
+.casilla-de-estado input { margin: 0; }
+.casilla-de-estado.deshabilitada { opacity: 0.55; cursor: default; }
+.casilla-de-estado.de-hecho.activa { border-color: var(--hecho); color: var(--hecho); font-weight: 600; }
+.casilla-de-estado.de-despriorizado.activa { font-style: italic; border-style: dashed; }
 .ayuda { margin: 4px 0 0; color: var(--tinta-2); font-size: 12px; }
 .detalle .nombre, .detalle .dias, .selector { border-color: var(--linea-fuerte); background: var(--superficie); }
 .selector { width: 100%; }

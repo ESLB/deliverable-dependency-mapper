@@ -3,7 +3,7 @@
 
 import { actualizar, agregarDependencia, ancestros, cambiarPadre, crear, crearDetrasDe, descendientes, eliminar, indexar, meterUnNivel, mover, nuevoId, quitarDependencia, sacarUnNivel } from '/lib/arbol.js';
 import { agregarFeriado, calendarioDe, quitarFeriado } from '/lib/calendario.js';
-import { FILTROS, filtrar, hayFiltro } from '/lib/filtros.js';
+import { FILTROS, ajustarFoco, filtrar, hayFiltro, idsDelFoco } from '/lib/filtros.js';
 import { momentoLocal } from '/lib/fechas.js';
 import { anotarCambio, cerrarGrupo, deshacer, historialVacio, primeroQueReaparece, rehacer } from '/lib/historial.js';
 import { exportarMarkdown } from '/lib/markdown.js';
@@ -12,8 +12,9 @@ import { plazosDe } from '/lib/plazo.js';
 import { documentoSinPrivados, esRaizPrivada, idsPrivados } from '/lib/privado.js';
 import { anotarDias, anotarRepaso, darPorRevisado, hojasPorRepasar } from '/lib/repaso.js';
 import { CRITICIDAD_RAIZ_NUEVA } from '/lib/reglas.js';
+import { raicesConBarraEncima } from '/lib/separadores.js';
 import { resumenes } from '/lib/resumen.js';
-import { derivar, formatoDias } from '/lib/sumas.js';
+import { derivar, formatoDias, pendientesQueCuelgan } from '/lib/sumas.js';
 import { agregarTag, cambiarTag, eliminarTag, ponerTag } from '/lib/tags.js';
 import { h, pintarEn } from './dom.js';
 import { nombreDe } from './piezas.js';
@@ -96,14 +97,19 @@ let recienCreado = null;
 
 function cargarUi() {
   // `busqueda` y `persona` no se guardan: al recargar se empieza sin buscar y viendo a todas las personas.
-  // `detalleAbierto`: si en el detalle está abierto el plegable con el estado, la criticidad, los días y la fecha.
+  // `detalleAbierto`: si en el detalle está abierto el plegable con la criticidad, la urgencia, los días y las fechas.
   // `detalleEscondido`: si el panel de detalle está escondido tras su pestaña, en todas las vistas.
   // `modoGantt` y `escalaGantt`: cómo agrupa el Gantt sus filas y cuánto tiempo cabe en la pantalla.
-  const ui = { vista: 'gestion', filtro: 'todos', busqueda: '', persona: '', soloPendientes: false, ocultarPrivadas: false, detalleAbierto: false, detalleEscondido: false, colapsadosGestion: new Set(), colapsadosMapa: new Set(), modoGantt: 'entregable', escalaGantt: 'semanas' };
+  // `foco`: los ids de las raíces que se ven, o [] para ver todas (ver `idsDelFoco`).
+  // Se recuerda, a diferencia de la persona: es dónde se está trabajando. Lo que ya no vale lo quita `recalcular`.
+  const ui = { vista: 'gestion', filtro: 'todos', busqueda: '', persona: '', foco: [], soloPendientes: false, ocultarPrivadas: false, detalleAbierto: false, detalleEscondido: false, colapsadosGestion: new Set(), colapsadosMapa: new Set(), modoGantt: 'entregable', escalaGantt: 'semanas' };
   try {
     const guardada = JSON.parse(localStorage.getItem(CLAVE_UI)) ?? {};
     if (VISTAS.includes(guardada.vista)) ui.vista = guardada.vista;
     if (FILTROS.includes(guardada.filtro)) ui.filtro = guardada.filtro;
+    // Antes el foco era un solo id ('' sin foco): se lee como una lista de uno.
+    const foco = typeof guardada.foco === 'string' ? [guardada.foco] : guardada.foco;
+    if (Array.isArray(foco)) ui.foco = [...new Set(foco.filter((id) => typeof id === 'string' && id !== ''))];
     ui.soloPendientes = guardada.soloPendientes === true;
     // Se recuerda: recargar la página mientras se comparte la pantalla no debe enseñar lo privado.
     ui.ocultarPrivadas = guardada.ocultarPrivadas === true;
@@ -156,6 +162,10 @@ function mostrarGuardado(situacion) {
   marca.dataset.situacion = situacion;
 }
 
+/**
+ * Rehace todo lo que sale del documento tras un cambio de los datos o de lo que se oculta.
+ * @returns {string|null} el aviso de lo que cambió solo en el foco (ver `revisarFoco`), para mostrarlo, o null
+ */
 function recalcular() {
   estado.ocultos = estado.ui.ocultarPrivadas ? idsPrivados(estado.doc.entregables) : new Set();
   estado.docALaVista = documentoSinPrivados(estado.doc, estado.ocultos);
@@ -164,9 +174,44 @@ function recalcular() {
   estado.nombresDePersonas = new Map(estado.doc.personas.map((p) => [p.id, p.nombre]));
   if (!estado.nombresDePersonas.has(estado.ui.persona)) estado.ui.persona = '';
   estado.tags = new Map(estado.doc.tags.map((tag) => [tag.id, tag]));
-  estado.filtrado = filtrar(estado.derivados, estado.ui);
   if (estado.seleccion && !estado.derivados.porId.has(estado.seleccion)) estado.seleccion = null;
+  const avisoDeFoco = revisarFoco();
+  estado.filtrado = filtrar(estado.derivados, estado.ui);
   if (recienCreado && !estado.derivados.porId.has(recienCreado.id)) recienCreado = null;
+  return avisoDeFoco;
+}
+
+/**
+ * Pone al día el foco (ver `ajustarFoco`): salen las raíces que ya no están a
+ * la vista o dejaron de serlo, y si lo seleccionado quedó fuera (una raíz
+ * nueva, algo que se movió a otra raíz, lo que vuelve al deshacer…) entra su
+ * raíz. Con menos de dos raíces no hay foco: es cuando su control desaparece.
+ * @returns {string|null} el aviso, si hay algo que explicar; si una raíz se eliminó u ocultó, ya lo explica quien lo hizo
+ */
+function revisarFoco() {
+  if (estado.ui.foco.length === 0) return null;
+  const { indice } = estado.derivados;
+  if (indice.hijos.get(null).length < 2) {
+    estado.ui.foco = [];
+    return null;
+  }
+  const { foco, quitados, sumado } = ajustarFoco(indice, estado.ui.foco, { seleccion: estado.seleccion, soloRaices: true });
+  estado.ui.foco = foco;
+  if (sumado !== null) {
+    const sumada = avisoDeRaizSumada(sumado, estado.seleccion);
+    return sumada && `${sumada}, para mostrar el entregable.`;
+  }
+  const yaNoEsRaiz = quitados.find((id) => indice.porId.has(id));
+  return foco.length === 0 && yaNoEsRaiz ? `Se ven todas las raíces: «${nombreDe(indice.porId.get(yaNoEsRaiz))}» ya no es una raíz.` : null;
+}
+
+/**
+ * Qué decir, sin el punto final, cuando el foco suma `raiz` para mostrar `id`.
+ * Si es `id` mismo (una raíz nueva, algo que pasó a ser raíz), se ve dónde
+ * está: null, nada que explicar.
+ */
+function avisoDeRaizSumada(raiz, id) {
+  return raiz === id ? null : `Ahora también se ve «${nombreDe(estado.derivados.indice.porId.get(raiz))}»`;
 }
 
 async function cargar() {
@@ -301,8 +346,9 @@ function intentar(cambio, { agrupar = null } = {}) {
     // El «Deshacer» de la tostada ya desharía este cambio, no el que anunciaba.
     if (tostadaConDeshacer) ocultarTostada();
     estado.doc = nuevo;
-    recalcular();
+    const avisoDeFoco = recalcular();
     marcarSucio();
+    if (avisoDeFoco) avisar(avisoDeFoco);
   }
   return null;
 }
@@ -336,18 +382,29 @@ function expandirHasta(id, { enElMapa = false } = {}) {
 }
 
 /**
- * Si los filtros o la búsqueda esconden al entregable, los quita.
- * @returns {string|null} el aviso de lo que se quitó, para mostrarlo, o null si no hizo falta
+ * Si el foco, los filtros o la búsqueda esconden al entregable, lo deja a la
+ * vista. Al foco se le suma su raíz (ver `ajustarFoco`): con eso puede bastar.
+ * Si no, se quitan los filtros, la búsqueda y la persona.
+ * @returns {string|null} el aviso de lo que cambió, para mostrarlo, o null si no hizo falta o se explica solo
  */
 function asegurarVisible(id) {
   if (estado.filtrado.visibles.has(id)) return null;
+  const { foco, sumado } = ajustarFoco(estado.derivados.indice, estado.ui.foco, { seleccion: id });
+  let conFoco = null;
+  if (sumado !== null) {
+    estado.ui.foco = foco;
+    estado.filtrado = filtrar(estado.derivados, estado.ui);
+    conFoco = avisoDeRaizSumada(sumado, id);
+    if (estado.filtrado.visibles.has(id)) return conFoco && `${conFoco}, para mostrar el entregable.`;
+  }
   const habia = hayFiltro(estado.ui);
   estado.ui.filtro = 'todos';
   estado.ui.busqueda = '';
   estado.ui.persona = '';
   if (!estado.derivados.porId.get(id).pendiente) estado.ui.soloPendientes = false;
   estado.filtrado = filtrar(estado.derivados, estado.ui);
-  return habia ? 'Se quitaron los filtros y la búsqueda para mostrar el entregable.' : 'Se quitó «Solo pendientes» para mostrar el entregable.';
+  const quitado = habia ? 'se quitaron los filtros y la búsqueda' : 'se quitó «Solo pendientes»';
+  return conFoco ? `${conFoco}, y ${quitado} para mostrar el entregable.` : `${quitado[0].toUpperCase()}${quitado.slice(1)} para mostrar el entregable.`;
 }
 
 /**
@@ -520,18 +577,18 @@ function volverAOtroDocumento(paso, hecho, nada) {
   historial = resultado.historial;
   estado.doc = resultado.doc;
   recienCreado = null;
-  recalcular();
+  const avisoDeFoco = recalcular();
   marcarSucio();
   const vuelve = primeroQueReaparece(antes, estado.doc.entregables);
   // Con «Ocultar privadas» puesto, lo que vuelve puede ser privado: entonces no se ve.
   if (vuelve === null || !estado.derivados.porId.has(vuelve)) {
-    avisar(hecho);
+    avisar(avisoDeFoco ? `${hecho}. ${avisoDeFoco}` : hecho);
     programarPintado();
     return;
   }
   estado.seleccion = vuelve;
   expandirHasta(vuelve, { enElMapa: true });
-  const quitado = asegurarVisible(vuelve);
+  const quitado = asegurarVisible(vuelve) ?? avisoDeFoco;
   avisar(quitado ? `${hecho}. ${quitado}` : hecho);
   programarPintado({ mostrar: vuelve });
 }
@@ -626,6 +683,45 @@ const acciones = {
   // entregable puede no tener las que apuntan a algo oculto, y no hay que perderlas.
   agregarDependencia: (id, otro) => mutar((lista) => agregarDependencia(lista, id, otro)),
   quitarDependencia: (id, otro) => mutar((lista) => quitarDependencia(lista, id, otro)),
+
+  /**
+   * Marca o desmarca como hecho. Marcar algo con hijos da por hecho todo lo que
+   * cuelga de él, así que antes se confirma, diciendo cuánto pendiente cubre.
+   * Desmarcar y marcar una hoja no preguntan. Todo se puede deshacer.
+   */
+  async marcarHecho(id, hecho) {
+    if (!estado.derivados?.porId.has(id)) return;
+    const { indice } = estado.derivados;
+    if (hecho && indice.hijos.get(id).length > 0) {
+      const pendientes = pendientesQueCuelgan(estado.derivados, id);
+      const confirmado = await confirmar({
+        titulo: `¿Dar por hecho «${nombreDe(indice.porId.get(id))}»?`,
+        mensaje: pendientes === 0
+          ? 'Ya no le queda nada pendiente debajo.'
+          : `También ${pendientes === 1 ? 'queda hecho el entregable pendiente que cuelga' : `quedan hechos los ${pendientes} entregables pendientes que cuelgan`} de él.`,
+        aceptar: 'Marcar como hecho',
+        peligro: false,
+      });
+      // Al cancelar, la casilla, que ya se había marcado, vuelve a como estaba.
+      // Si mientras se preguntaba dejó de estar, no hay nada que marcar.
+      if (!confirmado || !estado.derivados.porId.has(id)) {
+        programarPintado();
+        return;
+      }
+    }
+    mutar((lista) => actualizar(lista, id, { hecho }));
+  },
+
+  /**
+   * Deja a la vista solo esas raíces (`[]`: todas). Lo seleccionado que queda
+   * fuera deja de estarlo: el detalle no debe enseñar algo que no está en
+   * pantalla, y el próximo cambio volvería a sumar su raíz (ver `revisarFoco`).
+   */
+  enfocar(foco) {
+    const seVe = idsDelFoco(estado.derivados.indice, foco);
+    if (seVe && estado.seleccion !== null && !seVe.has(estado.seleccion)) estado.seleccion = null;
+    cambiarUi({ foco });
+  },
 
   /** Marca o desmarca una raíz como privada. */
   marcarPrivada(id, privada) {
@@ -973,6 +1069,7 @@ function pintarTodo() {
     h('option', { value: '', selected: ui.persona === '' }, 'Todas las personas'),
     personas.map((p) => h('option', { value: p.id, selected: ui.persona === p.id }, p.nombre)),
   );
+  pintarFoco();
   if (location.hash.slice(1) !== ui.vista) history.replaceState(null, '', `#${ui.vista}`);
 
   pintarAviso();
@@ -1023,6 +1120,61 @@ function pintarTodo() {
     mostrarPedido = null;
   }
   guardarUi();
+}
+
+/**
+ * El control de las raíces a la vista: un botón que dice qué se ve y abre una
+ * lista de casillas, una por raíz. Solo tiene sentido con dos raíces o más; las
+ * que se ofrecen son las que se ven, en el orden del árbol y con las barras
+ * entre grupos, como en la tabla.
+ */
+function pintarFoco() {
+  const { foco } = estado.ui;
+  const indice = estado.doc ? estado.derivados.indice : null;
+  const raices = indice ? indice.hijos.get(null) : [];
+  const enfocadas = raices.filter((id) => foco.includes(id));
+  const nombre = (id) => nombreDe(indice.porId.get(id));
+  const boton = $('abrir-foco');
+  boton.hidden = raices.length < 2;
+  boton.classList.toggle('activo', enfocadas.length > 0);
+  // Con una sola, su nombre se recorta en el botón: entero, al pasar por encima.
+  $('texto-foco').textContent = enfocadas.length === 0 ? 'Todas las raíces' : enfocadas.length === 1 ? nombre(enfocadas[0]) : `${enfocadas.length} raíces`;
+  boton.title = enfocadas.length === 0 ? 'Ver solo algunas raíces y lo que cuelga de ellas'
+    : enfocadas.length === 1 ? `Solo se ve «${nombre(enfocadas[0])}» y lo que cuelga de ella`
+    : `Solo se ven las ${enfocadas.length} raíces elegidas y lo que cuelga de ellas`;
+  if (boton.hidden) {
+    cerrarFoco();
+    pintarEn($('menu-foco'));
+    return;
+  }
+  const conBarra = raicesConBarraEncima(estado.doc.entregables, raices);
+  // Marcar o desmarcar no cierra la lista: así se eligen varias seguidas.
+  const alternar = (id) => (evento) => acciones.enfocar(evento.target.checked ? [...foco, id] : foco.filter((otro) => otro !== id));
+  pintarEn(
+    $('menu-foco'),
+    h('button', { type: 'button', class: 'menu-foco-todas', disabled: enfocadas.length === 0, onclick: verTodasLasRaices }, 'Ver todas'),
+    h('hr', { class: 'menu-separador' }),
+    h(
+      'div',
+      { class: 'menu-foco-lista' },
+      raices.map((id) => [
+        conBarra.has(id) && h('hr', { class: 'menu-separador', dataset: { id: `barra:${id}` } }),
+        h(
+          'label',
+          { class: 'menu-foco-raiz', dataset: { id } },
+          h('input', { type: 'checkbox', checked: foco.includes(id), dataset: { foco: `raices:${id}` }, onchange: alternar(id) }),
+          h('span', nombre(id)),
+        ),
+      ]),
+    ),
+  );
+}
+
+/** «Ver todas» se deshabilita al pulsarlo: el foco del teclado pasa a la primera casilla. */
+function verTodasLasRaices() {
+  acciones.enfocar([]);
+  const primera = estado.derivados.indice.hijos.get(null)[0];
+  if (primera !== undefined && $('menu-foco').matches(':popover-open')) programarPintado({ foco: `raices:${primera}` });
 }
 
 function dato(rotulo, valor) {
@@ -1133,11 +1285,13 @@ function ocultarTostada() {
   tostadaConDeshacer = false;
 }
 
-function confirmar({ titulo, mensaje, aceptar }) {
+/** `peligro`: el botón de aceptar va en rojo, para lo que se lleva algo por delante (eliminar). */
+function confirmar({ titulo, mensaje, aceptar, peligro = true }) {
   const dialogo = $('dialogo');
   $('dialogo-titulo').textContent = titulo;
   $('dialogo-mensaje').textContent = mensaje;
   $('dialogo-aceptar').textContent = aceptar;
+  $('dialogo-aceptar').className = peligro ? 'peligro' : 'primario';
   dialogo.returnValue = 'cancelar';
   return new Promise((resolve) => {
     dialogo.addEventListener('close', () => resolve(dialogo.returnValue === 'aceptar'), { once: true });
@@ -1178,6 +1332,7 @@ $('ocultar-privadas').addEventListener('change', (evento) => {
 });
 
 $('filtro-persona').addEventListener('change', (evento) => cambiarUi({ persona: evento.target.value }));
+
 
 $('abrir-personas').addEventListener('click', acciones.abrirPersonas);
 
@@ -1230,6 +1385,46 @@ menuMas.addEventListener('focusout', (evento) => {
   if (!menuMas.contains(evento.relatedTarget) && evento.relatedTarget !== $('abrir-mas')) cerrarMenu();
 });
 window.addEventListener('resize', cerrarMenu);
+
+// Raíces a la vista: el mismo mecanismo que «Más», alineado por la izquierda con
+// su botón. Marcar una casilla no lo cierra; se cierra con Esc, al hacer clic
+// fuera o al salir de él con Tab. Las flechas recorren «Ver todas» y las
+// casillas, y Espacio marca. Abrir uno cierra el otro: los dos son `popover`.
+const menuFoco = $('menu-foco');
+const controlesDelFoco = () => [...menuFoco.querySelectorAll('button:not(:disabled), input')];
+function cerrarFoco() {
+  if (menuFoco.matches(':popover-open')) menuFoco.hidePopover();
+}
+
+menuFoco.addEventListener('beforetoggle', (evento) => {
+  if (evento.newState !== 'open') return;
+  const boton = $('abrir-foco').getBoundingClientRect();
+  menuFoco.style.top = `${boton.bottom + 4}px`;
+  menuFoco.style.left = `${boton.left}px`;
+  menuFoco.style.minWidth = `${boton.width}px`;
+  // Con muchas raíces la lista se desplaza: que no pase del borde de abajo.
+  menuFoco.style.maxHeight = `${Math.min(440, window.innerHeight - boton.bottom - 16)}px`;
+});
+menuFoco.addEventListener('toggle', (evento) => {
+  const abierto = evento.newState === 'open';
+  $('abrir-foco').setAttribute('aria-expanded', String(abierto));
+  if (abierto) controlesDelFoco()[0]?.focus();
+});
+menuFoco.addEventListener('keydown', (evento) => {
+  const controles = controlesDelFoco();
+  const actual = controles.indexOf(document.activeElement);
+  const destino = { ArrowDown: actual + 1, ArrowUp: actual - 1, Home: 0, End: controles.length - 1 }[evento.key];
+  if (destino === undefined || controles.length === 0) return;
+  evento.preventDefault();
+  controles.at(destino % controles.length).focus();
+});
+menuFoco.addEventListener('focusout', (evento) => {
+  // Un repintado puede quitar el foco un momento; y al pulsar dentro, el foco
+  // puede irse a ninguna parte: cerrarlo ahí haría que el clic no llegue.
+  if (pintando || (punteroPulsado && menuFoco.contains(destinoDelPuntero))) return;
+  if (!menuFoco.contains(evento.relatedTarget) && evento.relatedTarget !== $('abrir-foco')) cerrarFoco();
+});
+window.addEventListener('resize', cerrarFoco);
 
 // También se cierra con Escape. Lo cambiado en el repaso ya está guardado; cerrar así solo deja sin anotar los totales.
 $('dialogo-repaso').addEventListener('close', () => {

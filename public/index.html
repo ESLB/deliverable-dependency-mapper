@@ -23,23 +23,28 @@
       <button type="button" data-filtro="para-empezar" title="Hojas pendientes que no esperan a nada, de más a menos urgentes">Para empezar</button>
     </div>
     <input type="search" id="buscar" class="buscar" placeholder="Buscar por nombre…" aria-label="Buscar por nombre" autocomplete="off" spellcheck="false">
+    <!-- Qué raíces se ven: una lista de casillas en un popover, como «Más ▾» (ver app.js). -->
+    <button type="button" id="abrir-foco" class="filtro-persona filtro-foco" popovertarget="menu-foco" aria-controls="menu-foco" aria-expanded="false" hidden><span id="texto-foco" class="filtro-foco-texto">Todas las raíces</span><span aria-hidden="true">▾</span></button>
+    <div id="menu-foco" class="menu menu-foco" popover role="group" aria-label="Raíces a la vista"></div>
     <select id="filtro-persona" class="filtro-persona" aria-label="Filtrar por persona" title="Ver solo lo asignado a una persona" hidden></select>
     <label class="conmutador" title="Oculta lo hecho y lo despriorizado"><input type="checkbox" id="solo-pendientes"> Solo pendientes</label>
     <label class="conmutador" id="conmutador-privadas" title="Oculta las raíces privadas y todo lo que cuelga de ellas: no se ven ni cuentan en nada" hidden><input type="checkbox" id="ocultar-privadas"> Ocultar privadas</label>
-    <span class="espacio"></span>
-    <span id="estado-guardado" class="estado-guardado" role="status"></span>
-    <button type="button" id="abrir-repaso" title="Poner al día cuánto le falta a cada hoja y ver si llega a su fecha">Repaso</button>
-    <!-- Lo que se usa menos va en un menú: la barra se queda con lo de todos los días. -->
-    <button type="button" id="abrir-mas" popovertarget="menu-mas" aria-haspopup="menu" aria-controls="menu-mas" aria-expanded="false">Más ▾</button>
-    <div id="menu-mas" class="menu" popover role="menu" aria-label="Más">
-      <button type="button" role="menuitem" id="abrir-personas" title="Agregar, renombrar o eliminar personas">Personas</button>
-      <button type="button" role="menuitem" id="abrir-tags" title="Crear tags con nombre y color, cambiarlos o eliminarlos">Tags</button>
-      <button type="button" role="menuitem" id="abrir-calendario" title="Feriados y días libres de cada persona">Calendario</button>
-      <button type="button" role="menuitem" id="exportar" title="Descargar todo el árbol en Markdown">Exportar</button>
-      <hr class="menu-separador">
-      <button type="button" role="menuitem" id="abrir-ayuda" title="Qué hace cada cosa y cómo se usa">Ayuda</button>
+    <!-- Lo de la derecha va junto: si la barra no cabe en una línea, baja entero y alineado a la derecha. -->
+    <div class="barra-fin">
+      <span id="estado-guardado" class="estado-guardado" role="status"></span>
+      <button type="button" id="abrir-repaso" title="Poner al día cuánto le falta a cada hoja y ver si llega a su fecha">Repaso</button>
+      <!-- Lo que se usa menos va en un menú: la barra se queda con lo de todos los días. -->
+      <button type="button" id="abrir-mas" popovertarget="menu-mas" aria-haspopup="menu" aria-controls="menu-mas" aria-expanded="false">Más ▾</button>
+      <div id="menu-mas" class="menu" popover role="menu" aria-label="Más">
+        <button type="button" role="menuitem" id="abrir-personas" title="Agregar, renombrar o eliminar personas">Personas</button>
+        <button type="button" role="menuitem" id="abrir-tags" title="Crear tags con nombre y color, cambiarlos o eliminarlos">Tags</button>
+        <button type="button" role="menuitem" id="abrir-calendario" title="Feriados y días libres de cada persona">Calendario</button>
+        <button type="button" role="menuitem" id="exportar" title="Descargar todo el árbol en Markdown">Exportar</button>
+        <hr class="menu-separador">
+        <button type="button" role="menuitem" id="abrir-ayuda" title="Qué hace cada cosa y cómo se usa">Ayuda</button>
+      </div>
+      <button type="button" id="crear-raiz" class="primario">+ Raíz</button>
     </div>
-    <button type="button" id="crear-raiz" class="primario">+ Raíz</button>
   </header>
 
   <div id="aviso" class="aviso" role="alert" hidden></div>

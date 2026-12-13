@@ -19,7 +19,7 @@ import { ordenarPersonas } from '/lib/personas.js';
 import { raicesConBarraEncima } from '/lib/separadores.js';
 import { formatoDias } from '/lib/sumas.js';
 import { h, pintarEn, s } from './dom.js';
-import { nombreDe, rutaDe } from './piezas.js';
+import { nombreDe, rutaDe, textoDelFoco } from './piezas.js';
 
 export const MODOS_DEL_GANTT = ['entregable', 'persona'];
 export const ESCALAS_DEL_GANTT = Object.keys(ESCALAS);
@@ -510,9 +510,11 @@ export function crearGantt(seccion, { acciones }) {
     }
 
     if (filas.length === 0) {
+      const enfocado = textoDelFoco(estado);
       let mensaje = 'Nada pendiente coincide con el filtro o la búsqueda.';
       if (indice.porId.size === 0) mensaje = 'Todavía no hay entregables. Créalos en Gestión.';
       else if (programa.porId.size === 0) mensaje = 'No hay nada pendiente: todo está hecho o despriorizado.';
+      else if (enfocado) mensaje = filtroActivo ? `Nada pendiente de ${enfocado} coincide con el filtro o la búsqueda.` : `En ${enfocado} no queda nada pendiente: todo está hecho o despriorizado.`;
       pintarHerramientas(estado, null);
       pintarEn(marco, h('p', { class: 'vacio' }, mensaje));
       ultimo = { contexto, regla: null };

@@ -8,7 +8,7 @@ import { esRaizPrivada } from '/lib/privado.js';
 import { raicesConBarraEncima } from '/lib/separadores.js';
 import { formatoDias, textoSuma } from '/lib/sumas.js';
 import { h, pintarEn, s } from './dom.js';
-import { QUE_ES_PRIVADA, chipDeFecha, chipDeUrgencia, clasesDeCriticidad, duracionQueMostrar, inicialesDePersonas, nombreDe, pastillaDeCriticidad, sumaCorta } from './piezas.js';
+import { QUE_ES_PRIVADA, chipDeFecha, chipDeUrgencia, clasesDeCriticidad, duracionQueMostrar, inicialesDePersonas, nombreDe, pastillaDeCriticidad, sumaCorta, textoDelFoco } from './piezas.js';
 
 // Medidas del dibujo, en píxeles a escala 1. Las de la tarjeta deben coincidir con `.nodo` en estilos.css.
 const ANCHO = 264;
@@ -36,6 +36,8 @@ export function crearMapa(seccion, { acciones }) {
   let camara = { x: MARGEN, y: MARGEN, k: 1 };
   let tamano = { ancho: 0, alto: 0 };
   let encuadrado = false;
+  /** Las raíces enfocadas (ver `idsDelFoco`) con las que se encuadró, como texto: al cambiar, lo que se ve es otro y se vuelve a encuadrar. */
+  let focoEncuadrado = '';
   /** Entregable bajo el puntero; si no hay, se resalta el seleccionado. */
   let sobre = null;
   let ultimo = null;
@@ -365,7 +367,12 @@ export function crearMapa(seccion, { acciones }) {
 
     if (posicion.size === 0) {
       tamano = { ancho: 0, alto: 0 };
-      pintarEn(lienzo, h('p', { class: 'vacio' }, indice.porId.size === 0 ? 'Todavía no hay entregables. Créalos en Gestión.' : 'Ningún entregable coincide con el filtro o la búsqueda.'));
+      const enfocado = textoDelFoco(estado);
+      let mensaje = 'Ningún entregable coincide con el filtro o la búsqueda.';
+      // Con foco, sin filtro ni búsqueda, solo «Solo pendientes» puede dejarlo vacío.
+      if (enfocado) mensaje = hayFiltro(estado.ui) ? `Nada de ${enfocado} coincide con el filtro o la búsqueda.` : `En ${enfocado} no queda nada pendiente.`;
+      if (indice.porId.size === 0) mensaje = 'Todavía no hay entregables. Créalos en Gestión.';
+      pintarEn(lienzo, h('p', { class: 'vacio' }, mensaje));
       vistazo = '';
       return;
     }
@@ -430,7 +437,15 @@ export function crearMapa(seccion, { acciones }) {
       [...posicion].map(([id, lugar]) => tarjeta(id, lugar, colapsado(id), contexto)),
     );
 
-    if (!encuadrado) encuadrado = encuadrar('ancho');
+    // Como al abrir el mapa: a lo ancho, desde arriba a la izquierda. Si el foco
+    // cambió mientras se veía otra vista, se encuadra al volver.
+    // El foco es un conjunto: el orden en que se marcaron no cuenta.
+    const foco = [...estado.ui.foco].sort().join('\n');
+    if (foco !== focoEncuadrado) encuadrado = false;
+    if (!encuadrado) {
+      encuadrado = encuadrar('ancho');
+      if (encuadrado) focoEncuadrado = foco;
+    }
     seleccionadaALaVista(estado.seleccion, posicion);
     marcarRelacionados();
   }
