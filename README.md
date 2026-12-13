@@ -89,9 +89,14 @@ La barra deja a la vista **Repaso** y **+ Raíz**; lo que se usa menos
 se cierra al elegir, al hacer clic fuera y con Esc, y se recorre con las
 flechas.
 
-**Crear y ordenar.** Un entregable nuevo nace con el cursor en su nombre. Intro
-con el nombre escrito lo confirma y crea el hermano siguiente justo debajo,
-listo para escribirlo (una racha); Intro o Esc en uno vacío termina la racha.
+**Crear y ordenar.** «+ hijo», o Ctrl+Intro en cualquier control de la fila,
+crea un hijo al final de los suyos. Un entregable nuevo nace con el cursor en
+su nombre. Intro en el nombre de una fila, sea nueva o no, lo confirma y crea
+el hermano siguiente justo debajo (detrás de lo que cuelga de ella), listo para
+escribirlo: así se sigue de corrido (una racha). Intro o Esc en uno nuevo vacío
+termina la racha. Para salir de un nombre sin crear nada: Tab, ↑ o ↓, o un
+clic fuera (lo escrito se guarda en cada tecla). En el detalle y en la lista
+«Para empezar», Intro confirma y sale del campo, salvo en plena racha.
 El recién creado que se deja sin nombre y sin tocar nada más desaparece solo
 al salir de él (con Tab, con ↑ o ↓ o con un clic fuera de su fila y de su
 detalle), sin aviso: un «+ hijo» de más no deja basura. Eliminar una hoja no
@@ -123,9 +128,10 @@ diálogo abierto no actúa.
 
 | Tecla | Dónde | Qué hace |
 |---|---|---|
-| Intro | nombre de uno recién creado | Lo confirma y crea el hermano siguiente |
+| Intro | nombre de una fila | Lo confirma y crea el hermano siguiente justo debajo (con un filtro o una búsqueda puestos, solo lo confirma) |
 | Intro o Esc | uno recién creado y vacío | Lo descarta y termina la racha |
-| Intro | nombre o días | Confirma y sale del campo |
+| Intro | días, o nombre en el detalle | Confirma y sale del campo |
+| Ctrl+Intro | cualquier control de una fila | Crear un hijo, como su «+ hijo» (despliega la rama); en uno recién creado y vacío no hace nada |
 | ↑ / ↓ | nombre de una fila | Pasar al nombre de la fila de arriba o de abajo, a la vista, y seleccionarla |
 | Alt+↑ / Alt+↓ | fila (no en desplegables ni en los días) | Mover entre los hermanos a la vista |
 | Alt+→ | fila | Meter un nivel: pasa a ser el último hijo de su hermano anterior a la vista |

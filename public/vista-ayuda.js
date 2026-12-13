@@ -102,8 +102,8 @@ Cuenta igual que la **duración**: en cada nivel, lo paralelizable arranca a la 
     id: 'crear',
     titulo: 'Crear y ordenar',
     bloques: [
-      `- **+ Raíz** crea una raíz; **+ hijo**, en una fila, un hijo de ese entregable. Nace sin nombre, con el cursor en él.
-- Escribe el nombre y pulsa **Intro**: nace otro justo debajo, al mismo nivel, para seguir de corrido. Intro o **Esc** en el vacío terminan.
+      `- **+ Raíz** crea una raíz; **+ hijo**, en una fila (o **Ctrl+Intro** en cualquiera de sus campos), un hijo de ese entregable. Nace sin nombre, con el cursor en él.
+- **Intro** en el nombre de una fila, nueva o no: nace otro justo debajo, al mismo nivel, para seguir de corrido. Intro o **Esc** en el nuevo vacío terminan. Para salir del nombre sin crear nada: Tab, ↑ o ↓, o un clic fuera. Con un filtro o una búsqueda puestos, Intro solo confirma el nombre.
 - Lo recién creado que se deja sin nombre y sin tocar desaparece solo al salir de él.
 - **Mover** entre hermanos: botones ↑ y ↓ de la fila, o Alt+↑ y Alt+↓.
 - **Meter un nivel** (Alt+→): pasa a colgar del hermano de arriba. **Sacar un nivel** (Alt+←): pasa a estar al lado de su padre, justo detrás.
@@ -228,9 +228,10 @@ Con **Ocultar privadas** puesto, ni lo copiado ni lo exportado trae nada privado
       {
         atajos: 'En la tabla de Gestión',
         filas: [
-          ['Intro', 'En el nombre de uno recién creado: crea otro justo debajo, al mismo nivel.'],
+          ['Intro', 'En un nombre: crea otro justo debajo, al mismo nivel.'],
           ['Intro o Esc', 'En uno recién creado y vacío: lo descarta.'],
-          ['Intro', 'En un nombre o en los días: confirma y sale del campo.'],
+          ['Intro', 'En los días: confirma y sale del campo.'],
+          ['Ctrl+Intro', 'En cualquier campo de una fila: crear un hijo, como «+ hijo».'],
           ['Tab / Mayús+Tab', 'Campo siguiente / anterior.'],
           ['↑ / ↓', 'En un nombre: pasar al de la fila de arriba o de abajo, que queda seleccionada.'],
           ['Alt+↑ / Alt+↓', 'Mover entre hermanos (fuera de los desplegables y de los días).'],

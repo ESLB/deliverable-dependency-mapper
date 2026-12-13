@@ -492,8 +492,14 @@ function soltarRecienCreado({ enfocar = false } = {}) {
   programarPintado();
 }
 
-/** Intro y Esc en el nombre de un entregable, en su fila o en el detalle. */
-function teclaEnNombre(id, evento) {
+/**
+ * Intro y Esc en el nombre de un entregable, en su fila o en el detalle.
+ * `crearDebajo`: Intro solo (sin Mayús, Alt, Ctrl ni Cmd) crea el hermano
+ * siguiente aunque no se esté en racha: es el nombre de una fila del árbol (en
+ * el detalle y en la lista «Para empezar», Intro solo confirma y sale). Un
+ * Intro de más no deja nada: el nuevo, vacío, se descarta al salir de él.
+ */
+function teclaEnNombre(id, evento, { crearDebajo = false } = {}) {
   if (evento.isComposing || (evento.key !== 'Enter' && evento.key !== 'Escape')) return;
   const esElRecienCreado = recienCreado?.id === id;
   const sinNombre = evento.target.value.trim() === '';
@@ -504,18 +510,21 @@ function teclaEnNombre(id, evento) {
     return;
   }
   evento.preventDefault();
-  if (!esElRecienCreado) {
+  const soloIntro = !(evento.shiftKey || evento.altKey || evento.ctrlKey || evento.metaKey);
+  if (!esElRecienCreado && !(crearDebajo && soloIntro)) {
     evento.target.blur();
     return;
   }
   // Sin nombre, Intro termina la racha: lo vacío se descarta como al salir de él.
-  if (sinNombre) {
+  if (esElRecienCreado && sinNombre) {
     soltarRecienCreado({ enfocar: true });
     return;
   }
-  // Con nombre, queda confirmado y nace el siguiente justo debajo, listo para escribirlo.
+  // Con nombre, queda confirmado y nace el siguiente justo debajo, listo para
+  // escribirlo. Salir del campo cierra lo escrito como un paso de deshacer
+  // aparte: si el nuevo se descarta, lo escrito se queda.
   const { padre } = estado.derivados.indice.porId.get(id);
-  recienCreado = null;
+  if (esElRecienCreado) recienCreado = null;
   evento.target.blur();
   crearEntregable(padre, { detrasDe: id });
 }
@@ -667,6 +676,19 @@ for (const tipo of ['pointerup', 'pointercancel']) {
 const acciones = {
   crearHijo: (padre) => crearEntregable(padre),
 
+  /**
+   * Ctrl+Intro en una fila (ver vista-gestion.js): lo mismo que su «+ hijo».
+   * Antes sale del control, como al pulsar el botón: así se confirma lo que
+   * guarda al salir (los días) y, si la fila es el recién creado ya con nombre,
+   * queda confirmado. Si es el recién creado aún vacío y sin tocar, no hace
+   * nada: el hijo colgaría de algo que se iba a descartar.
+   */
+  crearHijoConTeclado: (padre, control) => {
+    if (recienCreado?.id === padre && sigueSinTocar(recienCreado)) return;
+    control.blur();
+    crearEntregable(padre);
+  },
+
   /** `silencioso`: guarda sin repintar, para no interrumpir mientras se escribe. */
   actualizar: (id, cambios, opciones) => mutar((lista) => actualizar(lista, id, cambios), opciones),
 
@@ -795,7 +817,7 @@ const acciones = {
   },
 
   /** Intro y Esc en el nombre: confirmar, seguir creando o descartar lo recién creado y vacío. */
-  teclaEnNombre: (id, evento) => teclaEnNombre(id, evento),
+  teclaEnNombre: (id, evento, opciones) => teclaEnNombre(id, evento, opciones),
 
   // Atajos de teclado de la fila. Hacen lo mismo que los botones ↑ ↓ y que cambiar de padre.
   moverConTeclado: (id, delta) => moverConTeclado(id, (lista) => mover(lista, id, delta, idsQueNoSeVen())),

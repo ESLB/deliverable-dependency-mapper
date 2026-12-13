@@ -38,12 +38,24 @@ const QUE_ES_PARALELIZABLE = {
   rama: 'Toda la rama se hace a la vez que lo demás paralelizable, como la cola de trabajo de otra persona. Sin marcar, sube por separado lo que tiene en fila y lo que tiene en paralelo.',
 };
 
+/**
+ * Ctrl+Intro (o Cmd+Intro) en una fila crea un hijo (ver `crearHijoConTeclado`).
+ * Los campos de la fila se lo dejan a ella: sin esto, el nombre lo tomaría por
+ * un Intro (crearía un hermano) y los días saldrían del campo antes de tiempo.
+ * En el detalle, Ctrl+Intro sigue siendo un Intro.
+ */
+const esCrearHijo = (evento) => evento.key === 'Enter' && (evento.ctrlKey || evento.metaKey) && !evento.altKey && !evento.shiftKey && !evento.isComposing;
+const esDeLaFila = (evento) => esCrearHijo(evento) && evento.target.closest('tr.fila') !== null;
+
 const alPulsarEnter = (evento) => {
-  if (evento.key === 'Enter') evento.target.blur();
+  if (evento.key === 'Enter' && !esDeLaFila(evento)) evento.target.blur();
 };
 
-/** Controles de un entregable; los usan la fila y el panel, cada uno con su prefijo de foco. */
-function controles(id, prefijo, { estado, acciones }) {
+/**
+ * Controles de un entregable; los usan la fila y el panel, cada uno con su prefijo de foco.
+ * `crearDebajo`: Intro en el nombre crea el hermano siguiente (ver `teclaEnNombre` en app.js).
+ */
+function controles(id, prefijo, { estado, acciones }, { crearDebajo = false } = {}) {
   const { indice, porId } = estado.derivados;
   const e = indice.porId.get(id);
   const info = porId.get(id);
@@ -66,7 +78,9 @@ function controles(id, prefijo, { estado, acciones }) {
         // Cada tecla se guarda, pero lo escrito de una vez es un solo paso de deshacer.
         oninput: (evento) => acciones.actualizar(id, { nombre: evento.target.value }, { silencioso: true, agrupar: `nombre:${id}` }),
         onchange: acciones.repintar,
-        onkeydown: (evento) => acciones.teclaEnNombre(id, evento),
+        onkeydown: (evento) => {
+          if (!esDeLaFila(evento)) acciones.teclaEnNombre(id, evento, { crearDebajo });
+        },
       }),
 
     // Solo está en el detalle: en la fila, un clic suelto lo marcaba sin querer.
@@ -298,6 +312,21 @@ function plegarConTeclado(id, evento, acciones, { plegable, filtroActivo }) {
   return true;
 }
 
+/**
+ * Ctrl+Intro (Cmd+Intro en Mac) crea un hijo de la fila, como su botón «+ hijo»:
+ * nace al final de sus hijos, con el cursor en su nombre y en racha (Intro
+ * sigue creando hermanos). Vale desde cualquier control de la fila y la tecla
+ * nunca llega al control: no pulsa un botón ni sale de un campo por su cuenta
+ * (ver `crearHijoConTeclado` en app.js, que confirma antes lo escrito).
+ * @returns {boolean} si la tecla era esa
+ */
+function crearHijoConTeclado(id, evento, acciones) {
+  if (!esCrearHijo(evento)) return false;
+  evento.preventDefault();
+  acciones.crearHijoConTeclado(id, evento.target);
+  return true;
+}
+
 /** `pulsado`: solo para los botones que ponen y quitan algo; dice si ahora está puesto. */
 function botonDeFila(texto, titulo, alPulsar, deshabilitado = false, pulsado = undefined) {
   return h(
@@ -324,7 +353,11 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
   const { indice, porId } = estado.derivados;
   const e = indice.porId.get(id);
   const info = porId.get(id);
-  const c = controles(id, 'fila', contexto);
+  // En la lista el sitio lo pone la regla: no hay un «debajo» donde crear. Con
+  // un filtro o una búsqueda, el nuevo, vacío, no coincidiría y habría que
+  // quitarlos para mostrarlo: un Intro por costumbre tras renombrar no puede
+  // costar la búsqueda. Ahí Intro solo confirma; para crear quedan «+ hijo» y Ctrl+Intro.
+  const c = controles(id, 'fila', contexto, { crearDebajo: !enLista && !filtroActivo });
   const colapsado = !filtroActivo && estado.ui.colapsadosGestion.has(id);
   // ↑ y ↓ se mueven entre los hermanos que se ven: los que dejan fuera los filtros o «Solo pendientes» se pasan de largo.
   const hermanos = indice.hijos.get(e.padre).filter((hermano) => estado.filtrado.visibles.has(hermano));
@@ -372,6 +405,7 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
       onfocusin: () => acciones.seleccionar(id),
       onkeydown: (evento) => {
         if (plegarConTeclado(id, evento, acciones, { plegable: !info.esHoja, filtroActivo })) return;
+        if (crearHijoConTeclado(id, evento, acciones)) return;
         if (pasarDeFila(evento)) return;
         // En la lista el sitio lo pone la regla, no el árbol: no hay hermanos entre los que moverse.
         if (!enLista) atajoDeFila(id, evento, acciones);
@@ -421,7 +455,7 @@ function fila(id, contexto, { filtroActivo, enLista = false }) {
     h(
       'td',
       { class: 'c-acciones' },
-      botonDeFila('+ hijo', 'Crear un hijo', () => acciones.crearHijo(id)),
+      botonDeFila('+ hijo', 'Crear un hijo (Ctrl+Intro)', () => acciones.crearHijo(id)),
       // En la lista el orden lo pone la regla, no la posición entre hermanos.
       !enLista && botonDeFila('↑', 'Subir entre sus hermanos', () => acciones.mover(id, -1), hermanos[0] === id),
       !enLista && botonDeFila('↓', 'Bajar entre sus hermanos', () => acciones.mover(id, 1), hermanos.at(-1) === id),
