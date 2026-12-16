@@ -1,7 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { crearServidor } from '../servidor/app.js';
@@ -57,7 +57,8 @@ test('sin archivo de datos empieza vacío y no crea nada hasta guardar', async (
 test('guardar escribe el archivo, sube la revisión y no deja temporales', async () => {
   const respuesta = await guardar({ version: 1, revision: 0, entregables: [entregable('a', { dias: 3 })] });
   assert.equal(respuesta.status, 200);
-  assert.deepEqual(await respuesta.json(), { ok: true, revision: 1 });
+  const { ok, revision } = await respuesta.json();
+  assert.deepEqual({ ok, revision }, { ok: true, revision: 1 });
 
   const enDisco = JSON.parse(await readFile(rutaDatos, 'utf8'));
   assert.equal(enDisco.revision, 1);
@@ -81,18 +82,18 @@ test('datos inválidos se rechazan y no se escriben', async () => {
 });
 
 test('una edición a mano del archivo se detecta antes de pisarla', async () => {
-  const { doc } = await leer();
+  const { doc, huella } = await leer();
   const editado = { ...doc, entregables: [...doc.entregables, entregable('manual')] };
   await writeFile(rutaDatos, JSON.stringify(editado));
-  await utimes(rutaDatos, new Date(), new Date(Date.now() + 5000));
+  // Otra pestaña lee el archivo ya editado: la primera tampoco puede guardar.
+  const recargado = await leer();
 
-  const respuesta = await guardar(doc);
+  const respuesta = await guardar(doc, { 'If-Match': huella });
   assert.equal(respuesta.status, 409);
   assert.equal(JSON.parse(await readFile(rutaDatos, 'utf8')).entregables.length, 2);
 
-  const recargado = await leer();
   assert.equal(recargado.doc.entregables.length, 2);
-  assert.equal((await guardar(recargado.doc)).status, 200);
+  assert.equal((await guardar(recargado.doc, { 'If-Match': recargado.huella })).status, 200);
 });
 
 test('un archivo dañado se avisa y no se sobrescribe', async () => {

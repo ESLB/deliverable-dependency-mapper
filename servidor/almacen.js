@@ -4,10 +4,12 @@
 // - Nunca se escribe sobre un archivo que no se pudo leer como datos válidos.
 // - La escritura es atómica: archivo temporal en la misma carpeta y renombrado.
 // - No se pisa un cambio ajeno: otra pestaña (revisión distinta) o una edición
-//   a mano del archivo (cambió en disco desde la última vez que lo vimos).
+//   a mano del archivo. Quien lee recibe una huella de lo que leyó y la
+//   devuelve al guardar: si ya no es la del archivo, no se guarda.
 // - Antes de la primera escritura de cada día se guarda una copia del archivo
 //   tal como estaba (ver «Copias del día» más abajo).
 
+import { createHash } from 'node:crypto';
 import { mkdir, open, readFile, readdir, rename, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { documentoVacio, normalizar, validar } from '../lib/arbol.js';
@@ -27,6 +29,9 @@ function diaLocal(fecha) {
   return `${fecha.getFullYear()}-${dos(fecha.getMonth() + 1)}-${dos(fecha.getDate())}`;
 }
 
+/** Identifica el contenido exacto del archivo; sin archivo, 'ausente'. */
+const huellaDe = (bytes) => (bytes === null ? 'ausente' : createHash('sha256').update(bytes).digest('hex'));
+
 const escaparRegex = (texto) => texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
@@ -35,8 +40,6 @@ const escaparRegex = (texto) => texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  *   cambia en las pruebas para simular el paso de los días.
  */
 export function crearAlmacen(ruta, { ahora = () => new Date() } = {}) {
-  /** Fecha y tamaño del archivo la última vez que lo leímos o escribimos. */
-  let huella;
   /** Las operaciones van una detrás de otra. */
   let cola = Promise.resolve();
   const enCola = (operacion) => {
@@ -44,16 +47,6 @@ export function crearAlmacen(ruta, { ahora = () => new Date() } = {}) {
     cola = resultado.catch(() => {});
     return resultado;
   };
-
-  async function huellaActual() {
-    try {
-      const s = await stat(ruta);
-      return `${s.mtimeMs}:${s.size}`;
-    } catch (error) {
-      if (error.code === 'ENOENT') return 'ausente';
-      throw error;
-    }
-  }
 
   const danado = (mensaje, detalle) => ({ ok: false, motivo: 'danado', mensaje, detalle, ruta });
 
@@ -142,28 +135,26 @@ export function crearAlmacen(ruta, { ahora = () => new Date() } = {}) {
   return {
     ruta,
 
-    /** @returns {Promise<{ok: true, doc: object, ruta: string} | {ok: false, motivo: 'danado', mensaje: string, detalle: string[], ruta: string}>} */
+    /** @returns {Promise<{ok: true, doc: object, ruta: string, huella: string} | {ok: false, motivo: 'danado', mensaje: string, detalle: string[], ruta: string}>} */
     leer: () =>
       enCola(async () => {
-        const vista = await huellaActual();
-        const resultado = interpretar(await leerBytes());
-        huella = vista;
-        return resultado;
+        const bytes = await leerBytes();
+        return { ...interpretar(bytes), huella: huellaDe(bytes) };
       }),
 
     /**
      * Guarda `doc`, cuya `revision` debe ser la del archivo actual. La nueva
-     * revisión es esa más uno.
-     * @returns {Promise<{ok: true, revision: number} | {ok: false, motivo: 'danado'|'conflicto'|'invalido', mensaje: string, detalle?: string[]}>}
+     * revisión es esa más uno. `huella` es la que dio la última lectura o
+     * escritura de quien guarda; sin ella solo se compara la revisión.
+     * @returns {Promise<{ok: true, revision: number, huella: string} | {ok: false, motivo: 'danado'|'conflicto'|'invalido', mensaje: string, detalle?: string[]}>}
      */
-    guardar: (doc) =>
+    guardar: (doc, huella) =>
       enCola(async () => {
-        const vista = await huellaActual();
         const bytes = await leerBytes();
         const actual = interpretar(bytes);
         if (!actual.ok) return actual;
 
-        const cambioEnDisco = huella !== undefined && vista !== huella;
+        const cambioEnDisco = huella !== undefined && huella !== huellaDe(bytes);
         if (cambioEnDisco || actual.doc.revision !== doc?.revision) {
           return { ok: false, motivo: 'conflicto', mensaje: 'Los datos cambiaron fuera de esta pestaña.' };
         }
@@ -182,9 +173,9 @@ export function crearAlmacen(ruta, { ahora = () => new Date() } = {}) {
             console.warn(`No se pudo hacer la copia del día en ${carpetaDeCopias}: ${error.message}`);
           });
         }
-        await escribirAtomico(ruta, `${JSON.stringify(nuevo, null, 2)}\n`);
-        huella = await huellaActual();
-        return { ok: true, revision: nuevo.revision };
+        const contenido = Buffer.from(`${JSON.stringify(nuevo, null, 2)}\n`);
+        await escribirAtomico(ruta, contenido);
+        return { ok: true, revision: nuevo.revision, huella: huellaDe(contenido) };
       }),
   };
 }

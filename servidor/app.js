@@ -109,7 +109,7 @@ export function crearServidor({ rutaDatos }) {
     } catch (error) {
       return texto(res, error.estado ?? 400, error.estado ? error.message : 'El cuerpo no es JSON válido.');
     }
-    const resultado = await almacen.guardar(doc);
+    const resultado = await almacen.guardar(doc, req.headers['if-match']);
     return json(res, resultado.ok ? 200 : ESTADO_POR_MOTIVO[resultado.motivo], resultado);
   }
 

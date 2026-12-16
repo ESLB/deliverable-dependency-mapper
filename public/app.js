@@ -233,6 +233,9 @@ function revisarFoco(siQuedaFuera) {
   return AVISO_FOCO_QUITADO;
 }
 
+/** Identifica el archivo que leímos o escribimos por última vez: el servidor la compara antes de guardar. */
+let huella;
+
 async function cargar() {
   let respuesta;
   try {
@@ -250,6 +253,7 @@ async function cargar() {
     return;
   }
   estado.doc = respuesta.doc;
+  huella = respuesta.huella;
   estado.bloqueo = null;
   // Lo de antes de recargar no se puede deshacer: podría pisar lo que cambió en otra pestaña.
   historial = historialVacio();
@@ -292,7 +296,7 @@ async function guardar({ alSalir = false } = {}) {
   try {
     respuesta = await fetch('/api/datos', {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(huella && { 'If-Match': huella }) },
       body: cuerpo,
       // Deja terminar la petición aunque la pestaña se cierre (el navegador lo limita a cuerpos pequeños).
       keepalive: alSalir && cuerpo.length < 60_000,
@@ -305,6 +309,7 @@ async function guardar({ alSalir = false } = {}) {
 
   if (respuesta?.ok && resultado?.ok) {
     estado.doc.revision = resultado.revision;
+    huella = resultado.huella;
     if (sucio) programarGuardado();
     else mostrarGuardado('guardado');
     return;
